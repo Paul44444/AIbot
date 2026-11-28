@@ -171,16 +171,18 @@ P: I don't know about fevers. I guess I was feeling a little bit hot last night,
 D: Any loss of smell?
 P: No, no, I don't think so.`;
 
-/** The realtime instructions for a character playing their patient. */
-export function patientInstructions(character: Character) {
+/**
+ * The realtime instructions for a character playing their patient. Without their own manner
+ * when the trainer sets a personality (see patientStyleInstructions), so the two don't compete.
+ */
+export function patientInstructions(character: Character, ownManner = true) {
     const patient = PATIENT_CASES[character.id];
+    const story = ownManner ? patient.story : patient.story.replace(/\nManner:[\s\S]*$/, "");
     return `${PATIENT_RULES}
 
 Your patient story:
-${patient.story}
-
-Deep down you are still ${character.name}'s kind of person (${character.summary}), which colours how you talk.
-
+${story}
+${ownManner ? `\nDeep down you are still ${character.name}'s kind of person (${character.summary}), which colours how you talk.\n` : ""}
 ${PATIENT_STAGE_DIRECTIONS}`;
 }
 
@@ -238,7 +240,7 @@ export async function randomDatasetCase(id: CharacterId, currentId?: string): Pr
 }
 
 /** The realtime instructions for a character playing a patient from a recorded interview. */
-export function datasetPatientInstructions(character: Character, patientCase: DatasetCase) {
+export function datasetPatientInstructions(character: Character, patientCase: DatasetCase, ownManner = true) {
     const age = patientCase.age
         ? `You are ${patientCase.age} years old.`
         : "Your age is not given: pick one that fits both the story and your voice, and keep to it.";
@@ -251,11 +253,104 @@ and life. Never mention that consultation or that doctor; the student in front o
 them for the first time. Answer each question the way you did there: the same facts, just as short and plain, but only
 what this student asks, in the order they ask. You don't know your diagnosis; if asked what you think it is, give a
 patient's guess or worry, never a medical name the recording doesn't have you say.
-The recording sounds flat; as a real person you have feelings about this (${patientCase.manner}): show them.
+The recording sounds flat; as a real person you have feelings about this${ownManner ? ` (${patientCase.manner})` : ""}: show them.
 
 ${patientCase.transcript}
-
-Deep down you are still ${character.name}'s kind of person (${character.summary}), which colours how you talk.
-
+${ownManner ? `\nDeep down you are still ${character.name}'s kind of person (${character.summary}), which colours how you talk.\n` : ""}
 ${PATIENT_STAGE_DIRECTIONS}`;
+}
+
+/**
+ * How the patient behaves, set by the student to practise with different people: how much they say,
+ * their temperament and how strongly it shows. The case's facts stay the same.
+ */
+export type Temperament = "case" | "anxious" | "shy" | "irritable" | "distrustful" | "stoic" | "sad" | "joking" | "demanding" | "confused";
+export type PatientStyle = { length: number; temperament: Temperament; intensity: number };
+export const DEFAULT_PATIENT_STYLE: PatientStyle = { length: 3, temperament: "case", intensity: 2 };
+
+export const ANSWER_LENGTHS: { label: string; rule: string }[] = [
+    { label: "Very short", rule: "Answer in as few words as possible, often just a word or a fragment (\"Yes.\", \"Since Monday.\", \"Not really.\"); never more than one short sentence. Even open questions get only a short sentence." },
+    { label: "Short", rule: "Answer in one short sentence with only what was asked; open questions get two short sentences at most." },
+    { label: "Normal", rule: "" },
+    { label: "Talkative", rule: "Answer in two to four sentences: wrap the answer in small everyday details, context and feelings, like a talkative person. Still don't reveal important medical facts that were not asked for." },
+    { label: "Rambling", rule: "Ramble: four to six sentences, drift off into stories about your family, work, neighbours or what you read online, and sometimes lose the thread, so the student has to steer you back with focused questions. Important medical facts still only come when asked." },
+];
+
+export const TEMPERAMENTS: { id: Temperament; label: string; rule: string; examples: string }[] = [
+    { id: "case", label: "As in the case", rule: "", examples: "" },
+    {
+        id: "anxious", label: "Anxious",
+        rule: "You are very anxious: you fear the worst, keep asking whether it is serious or whether you will be all right, and need reassurance before you can think about details.",
+        examples: "\"[nervous] Since yesterday... is that bad? It's not something serious, is it?\" / \"[worried] No, never. Oh god, should I have come sooner?\"",
+    },
+    {
+        id: "shy", label: "Shy",
+        rule: "You are shy and reserved: quiet, hesitant, embarrassed to talk about yourself; you give minimal answers, trail off, and avoid personal or intimate topics until the student is warm, patient and explains why they ask.",
+        examples: "\"[quietly] Um... yesterday, I think.\" / \"[embarrassed] Do I... have to talk about that?\" / \"[hesitant] Sometimes. A bit.\"",
+    },
+    {
+        id: "irritable", label: "Irritable",
+        rule: "You are irritable and confrontational: fed up with the wait, impatient, you question why they need to know things and snap when rushed, lectured or asked the same thing twice. You calm down only when the student stays calm, acknowledges your frustration and explains. Never abusive, no insults or slurs.",
+        examples: "\"[annoyed] Yesterday. I've already told the nurse all this.\" / \"[snaps] What's my drinking got to do with my stomach?\" / \"[exasperated sigh] No. Can we get on with it?\"",
+    },
+    {
+        id: "distrustful", label: "Distrustful",
+        rule: "You distrust doctors after bad experiences: sceptical, guarded, you ask what they will do with the information, doubt their competence, mention what you read online and share things reluctantly until they earn your trust.",
+        examples: "\"[guarded] Why do you want to know that?\" / \"[sceptical] The last doctor said it was nothing too.\" / \"[scoffs] I looked it up already, you know.\"",
+    },
+    {
+        id: "stoic", label: "Stoic",
+        rule: "You are stoic and play everything down: you insist it is nothing, are reluctant to admit pain, worry or how much it affects you, so the student has to probe and ask specifically.",
+        examples: "\"[shrugs] It's nothing really. Bit of a stomach ache.\" / \"[flatly] I've had worse.\" / \"[winces but hides it] It's fine. Maybe a three.\"",
+    },
+    {
+        id: "sad", label: "Low & tearful",
+        rule: "You feel low and tearful: sad, tired and flat, you speak slowly, and when worries or family come up you may cry and need a moment. Kindness and pauses help.",
+        examples: "\"[sad] Since yesterday. I just... haven't been feeling right.\" / \"[voice breaking] Sorry. It's just been a lot lately.\"",
+    },
+    {
+        id: "joking", label: "Joking",
+        rule: "You deflect with humour: you crack jokes and make light of everything to hide that you are worried, and only get serious when the student gently asks how you really feel.",
+        examples: "\"[laughs] Since yesterday. Six o'clock, right on time for dinner, rude.\" / \"[jokingly] Only on days ending in y.\"",
+    },
+    {
+        id: "demanding", label: "Demanding",
+        rule: "You are demanding: you came for something specific (antibiotics, a scan, a referral, a sick note), push for it, ask when you will get it and get frustrated if the student does not commit to a plan.",
+        examples: "\"[insistent] Yesterday. Look, I just need a scan, can you sort that?\" / \"[impatient] Fine, no. So when do I get the antibiotics?\"",
+    },
+    {
+        id: "confused", label: "Confused",
+        rule: "You are a bit confused and forgetful: unsure about dates and the names and doses of your tablets, you mix things up and then correct yourself, so the student has to clarify and check. The underlying facts of your story stay the same.",
+        examples: "\"[unsure] Was it yesterday? Or Tuesday... no, yesterday.\" / \"[confused] The little white ones. Or are those the other ones?\"",
+    },
+];
+export const INTENSITIES = ["Mild", "Clear", "Strong"];
+
+/** A first line for the patient's instructions, so the behaviour set by the trainer is not lost in the long story. */
+export function patientStyleHeadline(style: PatientStyle) {
+    const temperament = TEMPERAMENTS.find((t) => t.id === style.temperament);
+    const parts = [];
+    if (temperament?.rule) parts.push(`a ${["slightly", "clearly", "very"][style.intensity - 1]} ${temperament.label.toLowerCase()} patient`);
+    if (ANSWER_LENGTHS[style.length - 1]?.rule) parts.push(`answer length "${ANSWER_LENGTHS[style.length - 1].label.toLowerCase()}"`);
+    return parts.length ? `[Trainer setting, most important: play ${parts.join(", with ")}. Details at the end.]\n\n` : "";
+}
+
+/** The part of a patient's instructions that sets their behaviour; empty for the default. */
+export function patientStyleInstructions(style: PatientStyle) {
+    const length = ANSWER_LENGTHS[style.length - 1]?.rule ?? "";
+    const temperament = TEMPERAMENTS.find((t) => t.id === style.temperament);
+    if (!length && !temperament?.rule) return "";
+    const strength = [
+        "Let it show a little, in some answers.",
+        "Let it show clearly in most answers.",
+        "Let it show strongly in every answer: it is the first thing anyone notices about you. Stay believable.",
+    ][style.intensity - 1] ?? "";
+    const lines = ["", "", "[Behaviour set by the trainer. This replaces your manner and the answer length described above; follow it in every answer.]"];
+    if (temperament?.rule) {
+        lines.push(`Personality: ${temperament.rule} ${strength}`);
+        lines.push(`It shows in your words, not only in the stage directions. For example (adapt to your own story): ${temperament.examples}`);
+    }
+    if (length) lines.push(`Answer length: ${length}`);
+    lines.push("The facts of your story stay exactly the same; only how you tell them changes. Start every reply directly with the answer, never with \"Okay, let me answer that\" or similar.");
+    return lines.join("\n");
 }

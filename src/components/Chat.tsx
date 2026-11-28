@@ -7,8 +7,8 @@ import type { Message } from "../types/chat";
 import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, upsertConversationNode } from "../data/conversationStorage";
-import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen } from "lucide-react";
-import { DATASET_CREDIT, PATIENT_CASES, randomDatasetCase, type DatasetCase } from "../data/patients";
+import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
     FREE_CONVERSATION_TOPIC_ID,
@@ -153,6 +153,19 @@ function LinkedText({ text, onWord, onWordClick }: {
 const TRANSCRIPT_EXPANDED_KEY = "transcriptExpanded";
 /** Patient mode is on unless the user turned it off. */
 const PATIENT_MODE_OFF_KEY = "patientModeOff";
+/** How the patients behave (see PatientStyle); remembered, so a student can keep practising one type. */
+const PATIENT_STYLE_KEY = "patientStyle";
+
+function loadPatientStyle(): PatientStyle {
+    try {
+        const saved = JSON.parse(localStorage.getItem(PATIENT_STYLE_KEY) ?? "null");
+        if (saved && TEMPERAMENTS.some((t) => t.id === saved.temperament)
+            && [1, 2, 3, 4, 5].includes(saved.length) && [1, 2, 3].includes(saved.intensity)) return saved;
+    } catch {
+        // The default then.
+    }
+    return DEFAULT_PATIENT_STYLE;
+}
 const SOUND_OFF_KEY = "soundOff";
 const SMYTH_MODEL_KEY = "smythModel";
 
@@ -570,7 +583,69 @@ function LanguagePanel({
  * their hand, their teaser appears and the user decides whether they speak.
  */
 /** Patient mode: who the student is seeing, and (after the talk) what they should have found out. */
-function PatientCard({ id, recorded, loadingCase, revealed, onReveal, onAddress, onNewCase, onOwnCase, onExample }: {
+/** The student sets how the patient behaves, to practise with different kinds of people. */
+function PatientBehaviour({ style, onChange }: { style: PatientStyle; onChange: (style: PatientStyle) => void }) {
+    const [open, setOpen] = useState(false);
+    const temperament = TEMPERAMENTS.find((t) => t.id === style.temperament)!;
+    const changed = style.length !== DEFAULT_PATIENT_STYLE.length || style.temperament !== "case";
+    return (
+        <div className={`patientBehaviour${open ? " isOpen" : ""}`}>
+            <button type="button" className="patientBehaviourToggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>Patient behaviour</span>
+                <small>
+                    {ANSWER_LENGTHS[style.length - 1].label}
+                    {" · "}
+                    {temperament.label}
+                </small>
+                <ChevronDown size={14} aria-hidden="true" className="patientBehaviourChevron" />
+            </button>
+            {open && (
+                <div className="patientBehaviourBody">
+                    <label className="patientSlider">
+                        <span>Answer length <strong>{ANSWER_LENGTHS[style.length - 1].label}</strong></span>
+                        <input
+                            type="range" min={1} max={5} step={1} value={style.length}
+                            onChange={(event) => onChange({ ...style, length: Number(event.target.value) })}
+                            aria-valuetext={ANSWER_LENGTHS[style.length - 1].label}
+                        />
+                        <span className="patientSliderEnds"><small>Very short</small><small>Rambling</small></span>
+                    </label>
+                    <div className="patientTemperaments" role="radiogroup" aria-label="Personality">
+                        <span>Personality</span>
+                        <div>
+                            {TEMPERAMENTS.map((t) => (
+                                <button
+                                    key={t.id} type="button" role="radio" aria-checked={style.temperament === t.id}
+                                    className={style.temperament === t.id ? "isActive" : ""}
+                                    onClick={() => onChange({ ...style, temperament: t.id as Temperament })}
+                                >
+                                    {t.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    {style.temperament !== "case" && (
+                        <label className="patientSlider">
+                            <span>Intensity <strong>{INTENSITIES[style.intensity - 1]}</strong></span>
+                            <input
+                                type="range" min={1} max={3} step={1} value={style.intensity}
+                                onChange={(event) => onChange({ ...style, intensity: Number(event.target.value) })}
+                                aria-valuetext={INTENSITIES[style.intensity - 1]}
+                            />
+                        </label>
+                    )}
+                    <p className="patientBehaviourNote">
+                        Applies from the next answer; the case's facts stay the same.
+                        {changed && <button type="button" onClick={() => onChange(DEFAULT_PATIENT_STYLE)}>Reset</button>}
+                    </p>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function PatientCard({ id, recorded, loadingCase, revealed, onReveal, onAddress, onNewCase, onOwnCase, onExample, style, onStyle }: {
     id: CharacterId;
     /** The recorded case this patient plays, if not their own. */
     recorded: DatasetCase | null;
@@ -581,6 +656,8 @@ function PatientCard({ id, recorded, loadingCase, revealed, onReveal, onAddress,
     onNewCase: () => void;
     onOwnCase: () => void;
     onExample: () => void;
+    style: PatientStyle;
+    onStyle: (style: PatientStyle) => void;
 }) {
     const patient = PATIENT_CASES[id];
     const name = CHARACTER_BY_ID[id].name;
@@ -604,6 +681,7 @@ function PatientCard({ id, recorded, loadingCase, revealed, onReveal, onAddress,
                     </button>
                 )}
             </div>
+            <PatientBehaviour style={style} onChange={onStyle} />
             <button type="button" className="patientCardExample" onClick={onExample}>
                 <BookOpen size={14} aria-hidden="true" />
                 Not sure what to ask? Watch an example interview
@@ -1133,6 +1211,18 @@ export default function Chat({
     const [loadingCase, setLoadingCase] = useState(false);
     // The example interview from the dataset, for students who don't know what to ask yet.
     const [exampleOpen, setExampleOpen] = useState(false);
+    const [patientStyle, setPatientStyle] = useState(loadPatientStyle);
+    const patientStyleRef = useRef(patientStyle);
+    const changePatientStyle = (style: PatientStyle) => {
+        patientStyleRef.current = style;
+        setPatientStyle(style);
+        groupRef.current?.setPatientStyle(style);
+        try {
+            localStorage.setItem(PATIENT_STYLE_KEY, JSON.stringify(style));
+        } catch {
+            // Only for this visit then.
+        }
+    };
     /** A new consultation with this patient, playing a recorded case (or, null, their own). */
     const startCase = (id: CharacterId, patientCase: DatasetCase | null) => {
         resetConversation();
@@ -1435,6 +1525,7 @@ export default function Chat({
         group.setMode(conversationModeRef.current);
         group.setPatientMode(patientModeRef.current);
         for (const character of CHARACTERS) group.setPatientCase(character.id, recordedCasesRef.current[character.id] ?? null);
+        group.setPatientStyle(patientStyleRef.current);
         group.setBrainModel("smyth", smythModelRef.current === REALTIME_MODEL ? null : smythModelRef.current);
         group.updateSettings(settingsRef.current, speechRateRef.current, transcriptionLanguage(speechLanguageRef.current));
         if (videoRef.current) group.setVideoContext(videoContext(videoRef.current), videoPosition);
@@ -2046,6 +2137,8 @@ ${topicGuidance}
                     onNewCase={() => void newCase(addressee)}
                     onOwnCase={() => startCase(addressee, null)}
                     onExample={() => setExampleOpen(true)}
+                    style={patientStyle}
+                    onStyle={changePatientStyle}
                 />
             )}
 

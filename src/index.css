@@ -2232,6 +2232,48 @@ button:focus-visible {
 .patientCardCases button:hover:not(:disabled) { background: rgba(47, 165, 143, 0.4); }
 .patientCardCases button:disabled { opacity: 0.6; cursor: wait; }
 .patientCardCases .spin { animation: speechPreparingSpin 0.9s linear infinite; }
+.patientBehaviour { margin-bottom: 10px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: rgba(255, 255, 255, 0.04); }
+.patientBehaviourToggle {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    background: none;
+    color: white;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+.patientBehaviourToggle small { overflow: hidden; color: rgba(255, 255, 255, 0.6); font-weight: 400; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.patientBehaviourChevron { transition: transform 160ms ease; }
+.patientBehaviour.isOpen .patientBehaviourChevron { transform: rotate(180deg); }
+.patientBehaviourBody { display: grid; gap: 10px; padding: 2px 10px 10px; }
+.patientSlider { display: grid; gap: 2px; font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+.patientSlider > span:first-child { display: flex; justify-content: space-between; }
+.patientSlider strong { color: white; }
+.patientSlider input { width: 100%; accent-color: #2fa58f; }
+.patientSliderEnds { display: flex; justify-content: space-between; color: rgba(255, 255, 255, 0.45); }
+.patientTemperaments { display: grid; gap: 4px; font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+.patientTemperaments div { display: flex; flex-wrap: wrap; gap: 5px; }
+.patientTemperaments button {
+    padding: 3px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    color: white;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.patientTemperaments button:hover { background: rgba(255, 255, 255, 0.12); }
+.patientTemperaments button.isActive { border-color: #2fa58f; background: rgba(47, 165, 143, 0.35); }
+.patientBehaviourNote { display: flex; justify-content: space-between; gap: 8px; margin: 0; color: rgba(255, 255, 255, 0.45); font-size: 11px; }
+.patientBehaviourNote button { padding: 0; border: 0; background: none; color: #6fd8c3; font: inherit; cursor: pointer; }
 .patientCardExample {
     display: flex;
     align-items: center;

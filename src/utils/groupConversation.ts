@@ -2,7 +2,7 @@ import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
 import { calendarContext } from "./calendar";
 import { memoryContext, remember } from "./memory";
-import { PATIENT_CASES, datasetPatientInstructions, patientInstructions, type DatasetCase } from "../data/patients";
+import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
     CHARACTERS,
     START_CHARACTER,
@@ -195,6 +195,8 @@ export class GroupConversation {
     private patients = false;
     /** Patients who play a recorded case instead of their own (see patients.ts). */
     private datasetCases = new Map<CharacterId, DatasetCase>();
+    /** How the patients behave (answer length, temperament), set by the student. */
+    private patientStyle: PatientStyle = DEFAULT_PATIENT_STYLE;
     /** Text models the user chose for characters (null: the realtime model answers itself). */
     private brainModels = new Map<CharacterId, string | null>();
     /** ISO 639-1 code the user's speech is transcribed in; null lets the transcriber guess. */
@@ -288,9 +290,21 @@ export class GroupConversation {
         if (session) this.sendInstructions(id, session);
     }
 
+    /** Changes how the patients behave; it applies from their next answer on. */
+    setPatientStyle(style: PatientStyle) {
+        this.patientStyle = style;
+        if (!this.patients) return;
+        for (const [id, session] of this.ready) this.sendInstructions(id, session);
+    }
+
     private patientInstructions(id: CharacterId) {
         const patientCase = this.datasetCases.get(id);
-        return patientCase ? datasetPatientInstructions(CHARACTER_BY_ID[id], patientCase) : patientInstructions(CHARACTER_BY_ID[id]);
+        // A personality set by the trainer replaces the case's own manner.
+        const ownManner = this.patientStyle.temperament === "case";
+        const base = patientCase
+            ? datasetPatientInstructions(CHARACTER_BY_ID[id], patientCase, ownManner)
+            : patientInstructions(CHARACTER_BY_ID[id], ownManner);
+        return patientStyleHeadline(this.patientStyle) + base + patientStyleInstructions(this.patientStyle);
     }
 
     /** Lets a text model write a character's replies, or (null) hands them back to the realtime model. */
