@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { BookOpen, ChevronsDown, Pause, Play, Shuffle, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { BookOpen, ChevronsDown, Maximize2, Minimize2, Pause, Play, Shuffle, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { DATASET_CREDIT } from "../data/patients";
 import "./ExampleInterview.css";
 
@@ -45,7 +45,16 @@ function lineAudio(text: string, doctor: boolean) {
     return audio;
 }
 
-export default function ExampleInterview({ avoidId, onClose }: { avoidId?: string; onClose: () => void }) {
+/**
+ * Docked, it sits beside the consultation, so the student can follow the example while
+ * talking to their patient; expanded, it covers the screen for reading in peace.
+ */
+export default function ExampleInterview({ avoidId, docked, onToggleDocked, onClose }: {
+    avoidId?: string;
+    docked: boolean;
+    onToggleDocked: () => void;
+    onClose: () => void;
+}) {
     const [entries, setEntries] = useState<ExampleEntry[]>([]);
     const [category, setCategory] = useState("all");
     const [example, setExample] = useState<Example | null>(null);
@@ -91,10 +100,11 @@ export default function ExampleInterview({ avoidId, onClose }: { avoidId?: strin
     }, []);
 
     useEffect(() => {
-        const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+        // Docked, Escape belongs to the conversation beside it.
+        const close = (event: KeyboardEvent) => { if (event.key === "Escape" && !docked) onClose(); };
         window.addEventListener("keydown", close);
         return () => window.removeEventListener("keydown", close);
-    }, [onClose]);
+    }, [onClose, docked]);
 
     const turns = useMemo(() => example?.turns ?? [], [example]);
     const visible = Math.min(shown, turns.length);
@@ -176,8 +186,14 @@ export default function ExampleInterview({ avoidId, onClose }: { avoidId?: strin
     const categories = [...new Set(entries.map((entry) => entry.category))].sort();
 
     return (
-        <div className="exampleBackdrop" role="dialog" aria-modal="true" aria-label="Example interview" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-            <section className="examplePanel">
+        <div
+            className={docked ? "exampleDock" : "exampleBackdrop"}
+            role={docked ? "complementary" : "dialog"}
+            aria-modal={docked ? undefined : true}
+            aria-label="Example interview"
+            onClick={(event) => { if (!docked && event.target === event.currentTarget) onClose(); }}
+        >
+            <section className={`examplePanel${docked ? " isDocked" : ""}`}>
                 <header className="exampleHeader">
                     <div>
                         <small><BookOpen size={13} aria-hidden="true" /> Example interview · how a doctor takes a history</small>
@@ -189,7 +205,14 @@ export default function ExampleInterview({ avoidId, onClose }: { avoidId?: strin
                             {categories.map((name) => <option key={name} value={name}>{name}</option>)}
                         </select>
                         <button type="button" onClick={() => another()}><Shuffle size={14} aria-hidden="true" /> Another example</button>
-                        <button type="button" className="exampleClose" onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
+                        <button
+                            type="button" className="exampleClose" onClick={onToggleDocked}
+                            aria-label={docked ? "Expand" : "Dock beside the conversation"}
+                            title={docked ? "Expand" : "Dock beside the conversation"}
+                        >
+                            {docked ? <Maximize2 size={16} aria-hidden="true" /> : <Minimize2 size={16} aria-hidden="true" />}
+                        </button>
+                        <button type="button" className="exampleClose" onClick={onClose} aria-label="Close" title="Close"><X size={18} aria-hidden="true" /></button>
                     </div>
                 </header>
 

@@ -1211,6 +1211,8 @@ export default function Chat({
     const [loadingCase, setLoadingCase] = useState(false);
     // The example interview from the dataset, for students who don't know what to ask yet.
     const [exampleOpen, setExampleOpen] = useState(false);
+    // Docked beside the consultation by default, so the student can talk while they read.
+    const [exampleDocked, setExampleDocked] = useState(true);
     const [patientStyle, setPatientStyle] = useState(loadPatientStyle);
     const patientStyleRef = useRef(patientStyle);
     const changePatientStyle = (style: PatientStyle) => {
@@ -2126,7 +2128,8 @@ ${topicGuidance}
                 <Stethoscope size={20} aria-hidden="true" />
             </button>
 
-            {patientMode && (
+            {/* The docked example takes the patient card's place. */}
+            {patientMode && !(exampleOpen && exampleDocked) && (
                 <PatientCard
                     id={addressee}
                     recorded={recordedCases[addressee] ?? null}
@@ -2144,7 +2147,12 @@ ${topicGuidance}
 
             {exampleOpen && (
                 <Suspense fallback={null}>
-                    <LazyExampleInterview avoidId={recordedCases[addressee]?.id} onClose={() => setExampleOpen(false)} />
+                    <LazyExampleInterview
+                        avoidId={recordedCases[addressee]?.id}
+                        docked={exampleDocked}
+                        onToggleDocked={() => setExampleDocked((d) => !d)}
+                        onClose={() => setExampleOpen(false)}
+                    />
                 </Suspense>
             )}
 
