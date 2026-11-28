@@ -802,15 +802,25 @@ const MODEST: Partial<Record<CharacterId, { bust: number; skirt: number }>> = {
     jenny: { bust: 0.72, skirt: 1.5 },
 };
 
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const SKIRT_TILT = new THREE.Quaternion();
+
 function shrinkBust(vrm: VRM, factor: number) {
     for (const name of ["J_Sec_L_Bust1", "J_Sec_R_Bust1"]) vrm.scene.getObjectByName(name)?.scale.setScalar(factor);
 }
 
-/** The bones at the root of the skirt's front chains. */
+/** The bones at the root of the skirt's front chains, with their rest rotation. */
 function skirtFrontBones(vrm: VRM) {
-    const bones: THREE.Object3D[] = [];
-    vrm.scene.traverse((node) => { if (/^J_Sec_[LR]_SkirtFront0_\d+$/.test(node.name)) bones.push(node); });
+    const bones: { bone: THREE.Object3D; rest: THREE.Quaternion }[] = [];
+    vrm.scene.traverse((node) => {
+        if (/^J_Sec_[LR]_SkirtFront0_\d+$/.test(node.name)) bones.push({ bone: node, rest: node.quaternion.clone() });
+    });
     return bones;
+}
+
+/** The skirt's spring bones: seated, the skirt lies still instead of swinging against the pose. */
+function skirtJoints(vrm: VRM) {
+    return [...(vrm.springBoneManager?.joints ?? [])].filter((joint) => /Skirt/.test(joint.bone.name));
 }
 
 function Character({
@@ -838,7 +848,7 @@ function Character({
     const [vrm, setVrm] = useState<VRM | null>(null);
     const [hovered, setHovered] = useState(false);
     const mixerRef = useRef<THREE.AnimationMixer | null>(null);
-    const skirtRef = useRef<THREE.Object3D[]>([]);
+    const skirtRef = useRef<{ bone: THREE.Object3D; rest: THREE.Quaternion }[]>([]);
     const { gl, camera, scene } = useThree();
     const scale = character.id === "jenny" ? 1.12 : 1;
     /** Height of the hips above the feet when standing, measured once loaded. */
@@ -1008,8 +1018,23 @@ function Character({
         vrm.update(delta);
         // After the spring bones: seated, the skirt's front drapes down over the knees.
         const skirt = MODEST[character.id]?.skirt;
-        if (seated && skirt) for (const bone of skirtRef.current) bone.rotateX(skirt);
+        if (seated && skirt) for (const { bone, rest } of skirtRef.current) bone.quaternion.copy(rest).multiply(SKIRT_TILT.setFromAxisAngle(X_AXIS, skirt));
     });
+
+    // Seated in a skirt: no skirt physics, which would swing against the draped pose.
+    useEffect(() => {
+        const manager = vrm?.springBoneManager;
+        if (!vrm || !manager || !seated || !MODEST[character.id]) return;
+        const joints = skirtJoints(vrm);
+        // From the rest pose, not frozen mid-swing.
+        manager.reset();
+        for (const joint of joints) manager.deleteJoint(joint);
+        return () => {
+            for (const joint of joints) manager.addJoint(joint);
+            for (const { bone, rest } of skirtRef.current) bone.quaternion.copy(rest);
+            manager.reset();
+        };
+    }, [vrm, seated, character.id]);
 
     // Touch screens have no hover; a tap shows the card for a moment.
     useEffect(() => {
