@@ -195,6 +195,8 @@ export class GroupConversation {
     private patients = false;
     /** Patients who play a recorded case instead of their own (see patients.ts). */
     private datasetCases = new Map<CharacterId, DatasetCase>();
+    /** Expressive replies being voiced while they are written: the text not yet sent to the voice. */
+    private streamed = new Map<CharacterId, { unspoken: string; spoke: boolean }>();
     /** How the patients behave (answer length, temperament), set by the student. */
     private patientStyle: PatientStyle = DEFAULT_PATIENT_STYLE;
     /** Text models the user chose for characters (null: the realtime model answers itself). */
@@ -483,6 +485,7 @@ export class GroupConversation {
                     const text = (this.replies.get(id) ?? "") + delta;
                     this.replies.set(id, text);
                     this.callbacks.onReplyDelta(id, withoutStageDirections(text));
+                    this.voiceAlong(id, delta);
                 },
                 onAssistantTextDone: () => this.handleReplyDone(id),
                 onAudioStart: () => this.setSpeaking(id),
@@ -625,6 +628,7 @@ export class GroupConversation {
             }
         }
         if (this.voicing === id) this.stopVoice();
+        this.streamed.delete(id);
         const partial = withoutStageDirections(this.replies.get(id) ?? "");
         this.replies.delete(id);
         if (partial) {
@@ -709,13 +713,46 @@ export class GroupConversation {
         });
     }
 
+    /**
+     * Speaks an expressive reply while it is still being written: each finished sentence goes
+     * to the voice service at once, so the first is heard while the rest is written and voiced.
+     */
+    private voiceAlong(id: CharacterId, delta: string) {
+        if (!this.expressiveVoice(id) || this.hasBrain(id) || this.muted) return;
+        let stream = this.streamed.get(id);
+        if (!stream) {
+            stream = { unspoken: "", spoke: false };
+            this.streamed.set(id, stream);
+            this.startPerformance(id);
+        } else if (this.performance?.id !== id) {
+            // Stopped meanwhile (interrupted); the rest of this reply stays unspoken.
+            return;
+        }
+        stream.unspoken += delta;
+        // The first piece is short so the voice starts early; later ones longer for a natural flow.
+        let piece: [string, string] | null;
+        while ((piece = takeSegment(stream.unspoken, stream.spoke ? 220 : 40))) {
+            this.addPiece(speakable(piece[0]));
+            stream.spoke = true;
+            stream.unspoken = piece[1];
+        }
+    }
+
     private handleReplyDone(id: CharacterId) {
         const performance = (this.replies.get(id) ?? "").trim();
         const text = withoutStageDirections(performance);
         this.replies.delete(id);
-        if (!text) return;
-        // A character with their own model is already being performed while writing.
-        if (this.expressiveVoice(id) && !this.hasBrain(id) && !this.muted) this.perform(id, performance);
+        const stream = this.streamed.get(id);
+        this.streamed.delete(id);
+        if (!text) {
+            if (stream && this.performance?.id === id) this.finishPerformance();
+            return;
+        }
+        // The rest of a reply voiced while it was written; a character with their own model is performed by think().
+        if (stream && this.performance?.id === id) {
+            if (speakable(stream.unspoken).trim()) this.addPiece(speakable(stream.unspoken));
+            this.finishPerformance();
+        } else if (!stream && this.expressiveVoice(id) && !this.hasBrain(id) && !this.muted) this.perform(id, performance);
         const name = CHARACTER_BY_ID[id].name;
         this.addLine(name, text);
         this.injectIntoOthers(id, `[${name}]: ${speakable(text)}`);
