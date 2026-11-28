@@ -126,17 +126,22 @@ function makeAnatomyTexture() {
     });
 }
 
+/** Patients who stand in their exam room instead of sitting (a skirt rides up on the chair). */
+export const STANDING_PATIENTS = new Set<CharacterId>(["jenny"]);
+/** How far behind a standing patient their chair is. */
+const CHAIR_BEHIND = 0.6;
+
 /** Padded chair for the patient; its front faces +z. */
 export function PatientChair({ position, rotation = CHAIR_YAW, handbag = false }: {
     position: [number, number, number];
     rotation?: number;
-    /** A handbag on the lap of whoever sits there (it also keeps a skirt decent from the camera's angle). */
+    /** A handbag put down on the seat. */
     handbag?: boolean;
 }) {
     return (
         <group position={position} rotation={[0, rotation, 0]}>
             {handbag && (
-                <group position={[0, 0.665, 0.22]} rotation={[-0.12, 0, 0]}>
+                <group position={[0.06, 0.58, 0.02]} rotation={[0, 0.35, 0]}>
                     <RoundedBox smoothness={2} bevelSegments={1} args={[0.3, 0.2, 0.12]} radius={0.035}>
                         <meshStandardMaterial color="#b0614f" roughness={0.55} />
                     </RoundedBox>
@@ -390,7 +395,13 @@ export default function PracticeRoom({ id }: { id: CharacterId }) {
             south={{ holes: holes.south }}
         >
             {/* The consultation: patient chair, the doctor's desk behind it, sink by the window. */}
-            <PatientChair position={[sx, FLOOR_Y, sz]} handbag={id === "jenny"} />
+            {/* A standing patient stands where the chair would be; it moves back behind them. */}
+            <PatientChair
+                position={STANDING_PATIENTS.has(id)
+                    ? [sx - Math.sin(CHAIR_YAW) * CHAIR_BEHIND, FLOOR_Y, sz - Math.cos(CHAIR_YAW) * CHAIR_BEHIND]
+                    : [sx, FLOOR_Y, sz]}
+                handbag={id === "jenny"}
+            />
             <DoctorDesk position={[deskX, FLOOR_Y, bounds.minZ + 0.38]} record={textures.record} />
             <SinkUnit position={[sinkX, FLOOR_Y, bounds.minZ + 0.3]} />
             <BloodPressureMonitor position={[deskX + 0.95, FLOOR_Y + 1.45, bounds.minZ + 0.04]} />
