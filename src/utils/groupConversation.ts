@@ -196,7 +196,7 @@ export class GroupConversation {
     /** Patients who play a recorded case instead of their own (see patients.ts). */
     private datasetCases = new Map<CharacterId, DatasetCase>();
     /** Expressive replies being voiced while they are written: the text not yet sent to the voice. */
-    private streamed = new Map<CharacterId, { unspoken: string; spoke: boolean }>();
+    private streamed = new Map<CharacterId, { unspoken: string; pieces: number }>();
     /** How the patients behave (answer length, temperament), set by the student. */
     private patientStyle: PatientStyle = DEFAULT_PATIENT_STYLE;
     /** Text models the user chose for characters (null: the realtime model answers itself). */
@@ -210,7 +210,7 @@ export class GroupConversation {
      * An expressive voice performing a reply, piece by piece as it is written; one
      * at a time, like everyone else. `finished` once no more pieces will follow.
      */
-    private performance: { id: CharacterId; pieces: { text: string; audio?: HTMLAudioElement; retried?: boolean; sound?: boolean }[]; index: number; finished: boolean } | null = null;
+    private performance: { id: CharacterId; pieces: { text: string; audio?: HTMLAudioElement; retried?: number; sound?: boolean }[]; index: number; finished: boolean } | null = null;
     /** Whose expressive reply is being fetched or played. */
     private voicing: CharacterId | null = null;
     /** Replies being written by a character's own model. */
@@ -721,7 +721,7 @@ export class GroupConversation {
         if (!this.expressiveVoice(id) || this.hasBrain(id) || this.muted) return;
         let stream = this.streamed.get(id);
         if (!stream) {
-            stream = { unspoken: "", spoke: false };
+            stream = { unspoken: "", pieces: 0 };
             this.streamed.set(id, stream);
             this.startPerformance(id);
         } else if (this.performance?.id !== id) {
@@ -729,13 +729,15 @@ export class GroupConversation {
             return;
         }
         stream.unspoken += delta;
-        // The first piece is short so the voice starts early; later ones longer for a natural flow.
-        let piece: [string, string] | null;
-        while ((piece = takeSegment(stream.unspoken, stream.spoke ? 220 : 40))) {
-            this.addPiece(speakable(piece[0]));
-            stream.spoke = true;
-            stream.unspoken = piece[1];
-        }
+        // At most three pieces, as few requests as possible to the voice service (it takes 3 at a time
+        // for the whole site): the first sentence at once so the voice starts early, then a long middle
+        // part, and the rest when the reply is done.
+        if (stream.pieces >= 2) return;
+        const piece = takeSegment(stream.unspoken, stream.pieces ? 400 : 40);
+        if (!piece) return;
+        this.addPiece(speakable(piece[0]));
+        stream.pieces += 1;
+        stream.unspoken = piece[1];
     }
 
     private handleReplyDone(id: CharacterId) {
@@ -887,11 +889,11 @@ export class GroupConversation {
         audio.onerror = () => {
             if (this.performance !== performance) return;
             const piece = performance.pieces[performance.index];
-            // One more try (the voice service sometimes refuses a request), then skip the piece.
-            if (piece && !piece.retried) {
-                piece.retried = true;
+            // Two more tries a moment apart (the voice service refuses requests when busy), then skip the piece.
+            if (piece && (piece.retried ?? 0) < 2) {
+                piece.retried = (piece.retried ?? 0) + 1;
                 piece.audio = undefined;
-                this.playPiece();
+                window.setTimeout(() => { if (this.performance === performance) this.playPiece(); }, 800 * piece.retried);
                 return;
             }
             console.error(`${CHARACTER_BY_ID[id].name}'s voice failed:`, audio.error);

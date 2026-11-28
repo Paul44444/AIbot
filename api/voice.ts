@@ -28,7 +28,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const text = String(req.query.text ?? "").trim().slice(0, MAX_TEXT);
     const voice = String(req.query.voice ?? "");
     if (!text || !(VOICES.has(voice) || OPENAI_VOICES.has(voice))) return res.status(400).send("Missing text or unknown voice");
-    const upstream = OPENAI_VOICES.has(voice) ? await openAiSpeech(text, voice, Number(req.query.speed) || 1, OPENAI_STYLES[String(req.query.role ?? "")] ?? OPENAI_STYLES.default) : await elevenLabs(text, voice, Number(req.query.speed) || 1);
+    const speak = () => OPENAI_VOICES.has(voice)
+        ? openAiSpeech(text, voice, Number(req.query.speed) || 1, OPENAI_STYLES[String(req.query.role ?? "")] ?? OPENAI_STYLES.default)
+        : elevenLabs(text, voice, Number(req.query.speed) || 1);
+    let upstream = await speak();
+    // The ElevenLabs plan allows 3 requests at a time for the whole site; a moment later there is room again.
+    for (let attempt = 1; upstream?.status === 429 && attempt <= 5; attempt++) {
+        await upstream.text().catch(() => "");
+        await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
+        upstream = await speak();
+    }
     if (!upstream) return res.status(500).send("Voice service key is not set");
     if (!upstream.ok || !upstream.body) {
         const detail = await upstream.text().catch(() => "");
