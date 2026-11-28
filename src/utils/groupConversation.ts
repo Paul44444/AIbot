@@ -158,6 +158,40 @@ function takeSegment(text: string, minimumLength: number): [string, string] | nu
     return null;
 }
 
+/**
+ * Streams a voice into an audio element and resolves once it has fully arrived; `onReady` fires
+ * as soon as it can start playing. Uses Media Source Extensions where the browser has them for MP3
+ * (play while downloading), otherwise downloads it whole first.
+ */
+async function streamVoice(url: string, audio: HTMLAudioElement, signal: AbortSignal, onReady: () => void) {
+    const response = await fetch(url, { signal });
+    if (!response.ok || !response.body) throw new Error(`Voice ${response.status}`);
+    if (!window.MediaSource?.isTypeSupported("audio/mpeg")) {
+        audio.src = URL.createObjectURL(await response.blob());
+        onReady();
+        return;
+    }
+    const source = new MediaSource();
+    audio.src = URL.createObjectURL(source);
+    await new Promise<void>((resolve) => source.addEventListener("sourceopen", () => resolve(), { once: true }));
+    const buffer = source.addSourceBuffer("audio/mpeg");
+    const appended = () => new Promise<void>((resolve, reject) => {
+        buffer.addEventListener("updateend", () => resolve(), { once: true });
+        buffer.addEventListener("error", () => reject(new Error("Voice could not be decoded")), { once: true });
+    });
+    onReady();
+    const reader = response.body.getReader();
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (signal.aborted || source.readyState !== "open") return;
+        const finished = appended();
+        buffer.appendBuffer(value);
+        await finished;
+    }
+    if (source.readyState === "open") source.endOfStream();
+}
+
 function waitForOpen(dc: RTCDataChannel) {
     if (dc.readyState === "open") return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
@@ -210,7 +244,14 @@ export class GroupConversation {
      * An expressive voice performing a reply, piece by piece as it is written; one
      * at a time, like everyone else. `finished` once no more pieces will follow.
      */
-    private performance: { id: CharacterId; pieces: { text: string; audio?: HTMLAudioElement; retried?: number; sound?: boolean }[]; index: number; finished: boolean } | null = null;
+    private performance: {
+        id: CharacterId;
+        pieces: { text: string; audio?: HTMLAudioElement; ready?: Promise<void>; loaded?: Promise<void>; retried?: number; sound?: boolean }[];
+        index: number;
+        finished: boolean;
+        /** Cancels the downloads of a performance that was stopped. */
+        abort: AbortController;
+    } | null = null;
     /** Whose expressive reply is being fetched or played. */
     private voicing: CharacterId | null = null;
     /** Replies being written by a character's own model. */
@@ -794,7 +835,7 @@ export class GroupConversation {
     private startPerformance(id: CharacterId) {
         this.stopVoice();
         this.voicing = id;
-        this.performance = { id, pieces: [], index: 0, finished: false };
+        this.performance = { id, pieces: [], index: 0, finished: false, abort: new AbortController() };
     }
 
     /** Queues the next piece of the reply; a `sound` bridges the pause before the words. */
@@ -804,21 +845,35 @@ export class GroupConversation {
         performance.pieces.push({ text: text.trim(), sound });
         const index = performance.pieces.length - 1;
         if (index === performance.index) this.playPiece();
-        else if (index === performance.index + 1) this.loadPiece(index);
+        // Queued behind the pieces before it (see loadPiece), so it never adds a parallel request.
+        else this.loadPiece(index);
     }
 
     /**
-     * Starts fetching a piece's audio. Only the playing piece and the next one load at a
-     * time: enough for no gap between them, and within the voice service's limit on
-     * simultaneous requests (more fail outright).
+     * Fetches a piece's audio, one piece after the other: the next download starts once the
+     * one before is complete (usually long before it has been heard). So each listener holds at
+     * most one place with the voice service, which takes only 3 requests at a time for the whole
+     * site, and a place it can't give back early (the server never learns that a listener left).
      */
     private loadPiece(index: number) {
-        const piece = this.performance?.pieces[index];
-        if (!piece || piece.audio) return piece?.audio;
-        piece.audio = new Audio(this.voiceUrl(this.performance!.id, piece.text));
-        piece.audio.preload = "auto";
-        piece.audio.setAttribute("playsinline", "true");
-        return piece.audio;
+        const performance = this.performance;
+        const piece = performance?.pieces[index];
+        if (!performance || !piece || piece.audio) return piece;
+        const audio = new Audio();
+        audio.preload = "auto";
+        audio.setAttribute("playsinline", "true");
+        piece.audio = audio;
+        const url = this.voiceUrl(performance.id, piece.text);
+        const before = index > 0 ? performance.pieces[index - 1].loaded : undefined;
+        let ready!: () => void;
+        piece.ready = new Promise<void>((resolve) => { ready = resolve; });
+        piece.loaded = (before ?? Promise.resolve()).catch(() => {})
+            .then(() => streamVoice(url, audio, performance.abort.signal, ready));
+        // Playing waits for the stream to begin; a failed download is handled where it plays.
+        piece.ready = Promise.race([piece.ready, piece.loaded]);
+        // Starts the next download as soon as this one is done.
+        void piece.loaded.then(() => { if (this.performance === performance) this.loadPiece(index + 1); }, () => {});
+        return piece;
     }
 
     private voiceUrl(id: CharacterId, text: string) {
@@ -868,42 +923,57 @@ export class GroupConversation {
 
     private playPiece() {
         const performance = this.performance;
-        const audio = performance ? this.loadPiece(performance.index) : undefined;
-        if (!performance || !audio) return;
-        this.loadPiece(performance.index + 1);
+        const piece = performance ? this.loadPiece(performance.index) : undefined;
+        const audio = piece?.audio;
+        if (!performance || !piece || !audio) return;
         const { id } = performance;
         const next = () => {
             if (this.performance !== performance) return;
             performance.index += 1;
             if (performance.index < performance.pieces.length) this.playPiece();
             else if (performance.finished) this.endPerformance();
+            // The rest is still being written: the mouth rests until it is heard.
+            else if (this.speaking === id) this.callbacks.onSpeakingChange(null);
+        };
+        // While the voice waits for audio, the mouth rests (the character still holds the floor).
+        audio.onwaiting = () => {
+            if (this.performance === performance && this.speaking === id) this.callbacks.onSpeakingChange(null);
         };
         // Fires again after a pause; only the first start makes them the speaker.
         audio.onplaying = () => {
             if (this.performance !== performance) return;
             if (this.speaking !== id) this.setSpeaking(id);
+            else this.callbacks.onSpeakingChange(id);
             // The thinking look lasts through a bridging sound until the actual answer starts.
             if (!performance.pieces[performance.index]?.sound && this.thinkingId === id) this.setThinking(null);
         };
-        audio.onended = next;
-        audio.onerror = () => {
+        audio.onended = () => {
+            URL.revokeObjectURL(audio.src);
+            next();
+        };
+        const failed = (error: unknown) => {
             if (this.performance !== performance) return;
-            const piece = performance.pieces[performance.index];
             // Two more tries a moment apart (the voice service refuses requests when busy), then skip the piece.
-            if (piece && (piece.retried ?? 0) < 2) {
+            if ((piece.retried ?? 0) < 2) {
                 piece.retried = (piece.retried ?? 0) + 1;
-                piece.audio = undefined;
+                piece.audio = piece.loaded = undefined;
                 window.setTimeout(() => { if (this.performance === performance) this.playPiece(); }, 800 * piece.retried);
                 return;
             }
-            console.error(`${CHARACTER_BY_ID[id].name}'s voice failed:`, audio.error);
+            console.error(`${CHARACTER_BY_ID[id].name}'s voice failed:`, error);
             next();
         };
-        void audio.play().catch((error) => {
+        audio.onerror = () => failed(audio.error);
+        // Not downloaded yet: the mouth rests until the voice is heard.
+        if (!audio.src && this.speaking === id) this.callbacks.onSpeakingChange(null);
+        void piece.ready!.then(() => {
             if (this.performance !== performance) return;
-            console.error(`${CHARACTER_BY_ID[id].name}'s voice could not play:`, error);
-            next();
-        });
+            return audio.play().catch((error) => {
+                if (this.performance !== performance) return;
+                console.error(`${CHARACTER_BY_ID[id].name}'s voice could not play:`, error);
+                next();
+            });
+        }, failed);
     }
 
     private endPerformance() {
@@ -917,11 +987,13 @@ export class GroupConversation {
 
     private stopVoice() {
         this.voicing = null;
+        this.performance?.abort.abort();
         if (this.thinkingId && !this.thinking.has(this.thinkingId)) this.setThinking(null);
         for (const { audio } of this.performance?.pieces ?? []) {
             if (!audio) continue;
-            audio.onplaying = audio.onended = audio.onerror = null;
+            audio.onplaying = audio.onended = audio.onerror = audio.onwaiting = null;
             audio.pause();
+            if (audio.src.startsWith("blob:")) URL.revokeObjectURL(audio.src);
             audio.removeAttribute("src");
             audio.load();
         }
