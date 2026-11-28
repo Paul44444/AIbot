@@ -136,7 +136,7 @@ export function PatientChair({ position, rotation = CHAIR_YAW, handbag = false }
     return (
         <group position={position} rotation={[0, rotation, 0]}>
             {handbag && (
-                <group position={[0, 0.7, 0.2]} rotation={[-0.12, 0, 0]}>
+                <group position={[0, 0.665, 0.22]} rotation={[-0.12, 0, 0]}>
                     <RoundedBox smoothness={2} bevelSegments={1} args={[0.3, 0.2, 0.12]} radius={0.035}>
                         <meshStandardMaterial color="#b0614f" roughness={0.55} />
                     </RoundedBox>

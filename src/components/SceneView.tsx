@@ -721,12 +721,12 @@ function FirstDraws() {
  * resting on the thighs. VRM 0.x models face the other way, so their rotations about
  * x and z are mirrored.
  */
-function sit(vrm: VRM) {
+function sit(vrm: VRM, spread = 0.06) {
     const mirror = vrm.meta.metaVersion === "0" ? -1 : 1;
     const bone = (name: Parameters<typeof vrm.humanoid.getNormalizedBoneNode>[0]) => vrm.humanoid.getNormalizedBoneNode(name);
     for (const side of ["left", "right"] as const) {
         const outward = side === "left" ? 1 : -1;
-        bone(`${side}UpperLeg`)?.rotation.set(-1.45 * mirror, 0, 0.06 * outward * mirror);
+        bone(`${side}UpperLeg`)?.rotation.set(-1.45 * mirror, 0, spread * outward * mirror);
         bone(`${side}LowerLeg`)?.rotation.set(1.4 * mirror, 0, 0);
         bone(`${side}Foot`)?.rotation.set(0, 0, 0);
     }
@@ -794,6 +794,25 @@ function loadIdleAnimation() {
     return idleAnimation;
 }
 
+/**
+ * A more modest figure for characters from anime models in the medical setting: a smaller bust,
+ * and seated, the front of the skirt lies down over the knees instead of lifting with the thighs.
+ */
+const MODEST: Partial<Record<CharacterId, { bust: number; skirt: number }>> = {
+    jenny: { bust: 0.72, skirt: 1.5 },
+};
+
+function shrinkBust(vrm: VRM, factor: number) {
+    for (const name of ["J_Sec_L_Bust1", "J_Sec_R_Bust1"]) vrm.scene.getObjectByName(name)?.scale.setScalar(factor);
+}
+
+/** The bones at the root of the skirt's front chains. */
+function skirtFrontBones(vrm: VRM) {
+    const bones: THREE.Object3D[] = [];
+    vrm.scene.traverse((node) => { if (/^J_Sec_[LR]_SkirtFront0_\d+$/.test(node.name)) bones.push(node); });
+    return bones;
+}
+
 function Character({
     character,
     isSpeaking,
@@ -819,6 +838,7 @@ function Character({
     const [vrm, setVrm] = useState<VRM | null>(null);
     const [hovered, setHovered] = useState(false);
     const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+    const skirtRef = useRef<THREE.Object3D[]>([]);
     const { gl, camera, scene } = useThree();
     const scale = character.id === "jenny" ? 1.12 : 1;
     /** Height of the hips above the feet when standing, measured once loaded. */
@@ -862,6 +882,11 @@ function Character({
                     // Offset the clip so the residents do not breathe in unison.
                     mixer.clipAction(createVRMAnimationClip(animation, loadedVrm)).play().time = Math.random() * 3;
                     mixer.update(0);
+                    const modest = MODEST[character.id];
+                    if (modest) {
+                        shrinkBust(loadedVrm, modest.bust);
+                        skirtRef.current = skirtFrontBones(loadedVrm);
+                    }
                     loadedVrm.update(0);
                     // Let hair and clothes start from the idle pose instead of swinging into it.
                     loadedVrm.springBoneManager?.setInitState();
@@ -969,7 +994,8 @@ function Character({
         if (pondering > 0.01) vrm.expressionManager?.setValue("angry", Math.max(vrm.expressionManager.getValue("angry") ?? 0, 0.22 * pondering));
 
         mixerRef.current?.update(delta);
-        if (seated) sit(vrm);
+        // Knees together for a skirt, a little apart otherwise.
+        if (seated) sit(vrm, MODEST[character.id] ? -0.08 : 0.06);
         // Seated, the hips drop onto the seat (the chair's cushion top plus a little).
         if (outer.current) outer.current.position.y = FLOOR_Y - (seated ? Math.max(0, hipsHeight.current - 0.58) : 0);
         // On top of the idle animation: the head tilts and lifts a little while thinking.
@@ -980,6 +1006,9 @@ function Character({
             head.rotation.y += 0.12 * pondering;
         }
         vrm.update(delta);
+        // After the spring bones: seated, the skirt's front drapes down over the knees.
+        const skirt = MODEST[character.id]?.skirt;
+        if (seated && skirt) for (const bone of skirtRef.current) bone.rotateX(skirt);
     });
 
     // Touch screens have no hover; a tap shows the card for a moment.
