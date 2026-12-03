@@ -74,7 +74,7 @@ function fromArchive(meta: ArchiveMeta): Entry {
 }
 
 export default function ConversationSidebar({ onOpenConversation, onNewConversation }: {
-    onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[]) => void;
+    onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[], id?: string) => void;
     onNewConversation: () => void;
 }) {
     const [open, setOpen] = useState(readOpen);
@@ -165,7 +165,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
             const conversation = website.find((candidate) => `here:${candidate.id}` === entry.id);
             if (!conversation) return;
             setActiveId(entry.id);
-            onOpenConversation(conversation.messages, conversation.timeline);
+            onOpenConversation(conversation.messages, conversation.timeline, conversation.id);
             toggle(false);
             return;
         }

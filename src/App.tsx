@@ -15,6 +15,8 @@ function App() {
     const [selectedTopic, setSelectedTopic] = useState(FREE_CONVERSATION_TOPIC_ID);
     const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | null>(null);
     const [loadedTimeline, setLoadedTimeline] = useState<TimelineEntry[] | undefined>();
+    /** Which saved conversation is open (none for imported Claude conversations). */
+    const [loadedId, setLoadedId] = useState<string | undefined>();
 
     return (
         <>
@@ -22,6 +24,8 @@ function App() {
                 ref={chatRef}
                 loadedMessages={loadedMessages}
                 loadedTimeline={loadedTimeline}
+                loadedConversationId={loadedId}
+                onLoadedMessagesChange={setLoadedMessages}
                 selectedTopic={selectedTopic}
                 onTopicChange={setSelectedTopic}
                 pauseSceneStartup={showConversationGraph || showTopicGraph}
@@ -33,11 +37,12 @@ function App() {
                     setLoadedMessages(null);
                     setSelectedTopic(FREE_CONVERSATION_TOPIC_ID);
                 }}
-                onOpenConversation={(messages, timeline) => {
+                onOpenConversation={(messages, timeline, id) => {
                     setShowConversationGraph(false);
                     setShowTopicGraph(false);
                     setLoadedMessages(messages);
                     setLoadedTimeline(timeline);
+                    setLoadedId(id);
                 }}
             />
 
@@ -89,9 +94,10 @@ function App() {
                         setShowTopicGraph(false);
                     }}
                     onClose={() => setShowConversationGraph(false)}
-                    onOpenConversation={(messages, timeline) => {
+                    onOpenConversation={(messages, timeline, id) => {
                         setLoadedMessages(messages);
                         setLoadedTimeline(timeline);
+                        setLoadedId(id);
                         setShowConversationGraph(false);
                     }}
                 />

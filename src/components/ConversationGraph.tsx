@@ -99,7 +99,7 @@ function placeBlocks(ids: string[], saved: Layout, width: number, size: { w: num
 type ConversationGraphProps = {
     onClose: () => void;
     onNewConversation: () => void;
-    onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[]) => void;
+    onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[], id?: string) => void;
 };
 
 /** One block: a conversation held on this website, or one imported from Claude. */
@@ -188,7 +188,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             count: c.messages.length,
             length: conversationLength(c.messages),
             preview: c.messages.slice(0, 3),
-            open: () => onOpenConversation(c.messages, "timeline" in c ? c.timeline as TimelineEntry[] | undefined : undefined),
+            open: () => onOpenConversation(c.messages, "timeline" in c ? c.timeline as TimelineEntry[] | undefined : undefined, c.id),
         })),
         ...archive.map((meta): MapItem => ({
             id: meta.id,

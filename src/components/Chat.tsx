@@ -6,7 +6,7 @@ import type { Message } from "../types/chat";
 //08062026A import { useEffect, useRef } from 'react'
 import { useEffect, useRef } from 'react'
 
-import { loadStoredConversations, upsertConversationNode } from "../data/conversationStorage";
+import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
 import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
@@ -1049,6 +1049,10 @@ type ChatProps = {
     loadedMessages?: ChatMessage[] | null;
     /** The time bar saved with the loaded conversation. */
     loadedTimeline?: TimelineEntry[];
+    /** The saved conversation that is open, if it is one of this website's. */
+    loadedConversationId?: string;
+    /** Changes the open conversation (an edited sketch is kept in it). */
+    onLoadedMessagesChange?: (messages: ChatMessage[]) => void;
     selectedTopic?: string;
     onTopicChange?: (topicId: string) => void;
     pauseSceneStartup?: boolean;
@@ -1125,6 +1129,8 @@ export default function Chat({
     ref,
     loadedMessages,
     loadedTimeline,
+    loadedConversationId,
+    onLoadedMessagesChange,
     selectedTopic = FREE_CONVERSATION_TOPIC_ID,
     onTopicChange,
     pauseSceneStartup = false,
@@ -1893,12 +1899,30 @@ ${topicGuidance}
     /** Keeps the user's edited version: updates their own earlier version, or adds it next to the original. */
     const saveSketch = (spec: DiagramSpec) => {
         const key = diagram?.key;
-        const own = key !== undefined && realtimeMessages.some((message) => message.id === key && message.role === "user" && message.diagram);
+        const own = key !== undefined && diagram?.artistName === "You";
         const id = own ? key! : crypto.randomUUID();
-        if (own) {
-            setRealtimeMessages((prev) => prev.map((message) => message.id === id ? { ...message, content: `✏️ ${spec.title}`, diagram: spec } : message));
+        const version: ChatMessage = { id, role: "user", content: `✏️ ${spec.title}`, diagram: spec };
+        // The user's own version is updated in place; an edit of someone else's sketch is added as a new message.
+        const place = <T extends Message | ChatMessage>(list: T[]): T[] => own && list.some((message) => message.id === id)
+            ? list.map((message) => message.id === id ? { ...message, content: version.content, diagram: spec } : message)
+            : [...list, version as T];
+        // Saved right away, in the conversation the sketch belongs to, so a reload keeps it.
+        const source = key === undefined ? undefined : storedConversations.find((conversation) =>
+            conversation.messages.some((message, index) => message.id === key || `${conversation.id}-${index}` === key));
+        if (key !== undefined && !currentSketches.some((entry) => entry.key === key) && source) {
+            // From an earlier conversation: kept there.
+            updateStoredMessages(source.id, place);
+        } else if (loadedMessages) {
+            onLoadedMessagesChange?.(place(loadedMessages));
+            const target = loadedConversationId ?? source?.id;
+            if (target) updateStoredMessages(target, place);
         } else {
-            setRealtimeMessages((prev) => [...prev, { id, role: "user", content: `✏️ ${spec.title}`, diagram: spec }]);
+            const next = place(realtimeMessages);
+            setRealtimeMessages(next);
+            const live = [...messages, ...next].filter((message): message is ChatMessage =>
+                (message.role === "user" || message.role === "assistant") && message.content.trim() !== "...");
+            upsertConversationNode(conversationNodeIdRef.current, live, timelineRef.current);
+            lastSavedMessageCountRef.current = live.length;
         }
         latestSketchRef.current = spec;
         setDiagram({ status: "ready", artistName: "You", artistColor: USER_SKETCH_COLOR, request: "", spec, key: id });

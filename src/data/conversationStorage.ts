@@ -89,6 +89,16 @@ export function upsertConversationNode(
     }
 }
 
+/** Changes the messages of a saved conversation (for example to keep an edited sketch). */
+export function updateStoredMessages(id: string, update: (messages: ChatMessage[]) => ChatMessage[]) {
+    const existing = loadStoredConversations();
+    if (!existing.some((node) => node.id === id)) return false;
+    const next = existing.map((node) => node.id === id ? { ...node, messages: update(node.messages), updatedAt: Date.now() } : node);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event("conversation-history-updated"));
+    return true;
+}
+
 async function generateConversationMetadata(id: string, messages: ChatMessage[]) {
     try {
         const response = await fetch("/api/conversation-title", {
