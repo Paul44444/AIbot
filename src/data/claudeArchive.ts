@@ -17,6 +17,8 @@ export type ArchiveMeta = {
     updatedAt: number;
     messageCount: number;
     preview: string;
+    /** Characters of text in all messages (how long the discussion was). */
+    textLength?: number;
 };
 
 export type ImportReport = { added: number; updated: number; unchanged: number; files: number; skipped: string[] };
@@ -72,6 +74,45 @@ export async function loadArchiveMessages(id: string): Promise<ArchiveMessage[]>
     const db = await openDb();
     const entry = await result(db.transaction(MESSAGES).objectStore(MESSAGES).get(id) as IDBRequest<{ messages: ArchiveMessage[] } | undefined>);
     return entry?.messages ?? [];
+}
+
+/** Fills in textLength for conversations imported before it was recorded (once). */
+export async function backfillTextLengths(metas: ArchiveMeta[]): Promise<ArchiveMeta[]> {
+    const missing = new Set(metas.filter((meta) => meta.textLength === undefined).map((meta) => meta.id));
+    if (missing.size === 0) return metas;
+    const db = await openDb();
+    const lengths = new Map<string, number>();
+    const cursorRequest = db.transaction(MESSAGES).objectStore(MESSAGES).openCursor();
+    await new Promise<void>((resolve, reject) => {
+        cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return resolve();
+            const entry = cursor.value as { id: string; messages: ArchiveMessage[] };
+            if (missing.has(entry.id)) lengths.set(entry.id, textLength(entry.messages));
+            cursor.continue();
+        };
+        cursorRequest.onerror = () => reject(cursorRequest.error);
+    });
+    const updated = metas.map((meta) => lengths.has(meta.id) ? { ...meta, textLength: lengths.get(meta.id) } : meta);
+    const transaction = db.transaction(META, "readwrite");
+    for (const meta of updated) if (lengths.has(meta.id)) transaction.objectStore(META).put(meta);
+    await done(transaction);
+    return updated;
+}
+
+function textLength(messages: ArchiveMessage[]) {
+    return messages.reduce((sum, message) => sum + message.text.length, 0);
+}
+
+/** An imported conversation as transcript messages, with Claude named as the speaker. */
+export async function loadArchiveAsChat(id: string) {
+    const messages = await loadArchiveMessages(id);
+    return messages.map((message, index) => ({
+        id: `${id}:${index}`,
+        role: message.role,
+        content: message.text,
+        speakerName: "Claude",
+    }));
 }
 
 /** Ids of imported conversations whose messages contain the query (case-insensitive). */
@@ -144,7 +185,7 @@ function finish(id: string, source: ArchiveSource, title: string | null, project
     const updated = updatedAt ?? (times.length ? Math.max(...times) : created);
     const preview = messages.find((message) => message.role === "user")?.text.replace(/\s+/g, " ").slice(0, 160) ?? "";
     return {
-        meta: { id, source, title: title?.trim() || titleFrom(messages), project, createdAt: created, updatedAt: updated, messageCount: messages.length, preview },
+        meta: { id, source, title: title?.trim() || titleFrom(messages), project, createdAt: created, updatedAt: updated, messageCount: messages.length, preview, textLength: textLength(messages) },
         messages,
     };
 }

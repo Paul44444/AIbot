@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { Plus, RotateCcw, Sun, X } from "lucide-react";
 import type { ChatMessage } from "../data/exampleConversations";
 import { loadAllConversations } from "../data/conversationStorage";
+import { ARCHIVE_UPDATED_EVENT, backfillTextLengths, listArchive, loadArchiveAsChat, type ArchiveMeta } from "../data/claudeArchive";
 import type { TimelineEntry } from "./Timeline";
 
 // Where the user has dragged the blocks, by conversation id ("new" is the New block).
@@ -97,11 +98,38 @@ type ConversationGraphProps = {
     onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[]) => void;
 };
 
+/** One block: a conversation held on this website, or one imported from Claude. */
+type MapItem = {
+    id: string;
+    source: "here" | "claude" | "claude-code";
+    title: string;
+    summary: string;
+    icon: string;
+    createdAt?: number;
+    count: number;
+    length: number;
+    /** First messages for the hover preview (website conversations only). */
+    preview?: ChatMessage[];
+    open: () => void;
+};
+
+type SourceFilter = "all" | "here" | "claude";
+const FILTER_KEY = "conversationMapFilter";
+const SOURCE_BADGE = { claude: "claude.ai", "claude-code": "Claude Code" } as const;
+
 type Drag = { id: string; pointer: Point; start: Point; moved: boolean };
 
 export default function ConversationGraph({ onClose, onOpenConversation, onNewConversation }: ConversationGraphProps) {
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [conversations, setConversations] = useState(loadAllConversations);
+    const [archive, setArchive] = useState<ArchiveMeta[]>([]);
+    const [filter, setFilter] = useState<SourceFilter>(() => {
+        try {
+            return (localStorage.getItem(FILTER_KEY) as SourceFilter | null) ?? "all";
+        } catch {
+            return "all";
+        }
+    });
     const [saved, setSaved] = useState<Layout>(loadLayout);
     const [width, setWidth] = useState(0);
     const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 700px)").matches);
@@ -124,6 +152,64 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         };
     }, []);
 
+    // Imported Claude conversations live in IndexedDB; their lengths are filled in once if missing.
+    useEffect(() => {
+        let alive = true;
+        const refresh = () => {
+            void listArchive().then((metas) => {
+                if (!alive) return;
+                setArchive(metas);
+                if (metas.some((meta) => meta.textLength === undefined)) {
+                    void backfillTextLengths(metas).then((filled) => { if (alive) setArchive(filled); }, () => {});
+                }
+            });
+        };
+        refresh();
+        window.addEventListener(ARCHIVE_UPDATED_EVENT, refresh);
+        return () => {
+            alive = false;
+            window.removeEventListener(ARCHIVE_UPDATED_EVENT, refresh);
+        };
+    }, []);
+
+    const allItems = useMemo<MapItem[]>(() => [
+        ...conversations.map((c): MapItem => ({
+            id: c.id,
+            source: "here",
+            title: c.title,
+            summary: c.summary,
+            icon: c.icon,
+            createdAt: c.createdAt,
+            count: c.messages.length,
+            length: conversationLength(c.messages),
+            preview: c.messages.slice(0, 3),
+            open: () => onOpenConversation(c.messages, "timeline" in c ? c.timeline as TimelineEntry[] | undefined : undefined),
+        })),
+        ...[...archive].sort((a, b) => a.createdAt - b.createdAt).map((meta): MapItem => ({
+            id: meta.id,
+            source: meta.source,
+            title: meta.title,
+            summary: meta.project ? `${meta.project} · ${meta.preview}` : meta.preview,
+            icon: meta.source === "claude" ? "✻" : "⌨️",
+            createdAt: meta.createdAt,
+            count: meta.messageCount,
+            length: meta.textLength ?? meta.messageCount * 400,
+            open: () => { void loadArchiveAsChat(meta.id).then((messages) => onOpenConversation(messages)); },
+        })),
+    ], [conversations, archive, onOpenConversation]);
+    const items = useMemo(
+        () => allItems.filter((item) => filter === "all" || (filter === "here") === (item.source === "here")),
+        [allItems, filter],
+    );
+    const chooseFilter = (next: SourceFilter) => {
+        setFilter(next);
+        try {
+            localStorage.setItem(FILTER_KEY, next);
+        } catch {
+            // Only for this visit then.
+        }
+    };
+
     useLayoutEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -139,7 +225,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
     }, []);
 
     const size = narrow ? { w: 132, h: 120 } : { w: 160, h: 140 };
-    const ids = useMemo(() => [NEW_ID, ...conversations.map((c) => c.id)], [conversations]);
+    const ids = useMemo(() => [NEW_ID, ...items.map((item) => item.id)], [items]);
     const positions = useMemo(
         () => (width ? placeBlocks(ids, saved, width, size) : {}),
         [ids, saved, width, size.w, size.h], // eslint-disable-line react-hooks/exhaustive-deps -- size is rebuilt each render
@@ -147,15 +233,15 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
 
     // Longer discussions stand out, short ones fade back (log scale, relative to the others).
     const strength = useMemo(() => {
-        const lengths = conversations.map((c) => Math.log(1 + conversationLength(c.messages)));
+        const lengths = allItems.map((item) => Math.log(1 + item.length));
         const min = Math.min(...lengths);
         const max = Math.max(...lengths);
         const result: Record<string, number> = {};
-        conversations.forEach((c, i) => {
-            result[c.id] = max > min ? (lengths[i] - min) / (max - min) : 0.5;
+        allItems.forEach((item, i) => {
+            result[item.id] = max > min ? (lengths[i] - min) / (max - min) : 0.5;
         });
         return result;
-    }, [conversations]);
+    }, [allItems]);
 
     const extent = Object.values(positions).reduce(
         (acc, p) => ({ w: Math.max(acc.w, p.x + size.w + PAD), h: Math.max(acc.h, p.y + size.h + PAD) }),
@@ -269,9 +355,8 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         },
     });
 
-    const hoveredConversation = conversations.find(
-        (conversation) => conversation.id === hoveredId
-    );
+    const hoveredConversation = items.find((item) => item.id === hoveredId);
+    const claudeCount = allItems.length - conversations.length;
 
     return (
         <div id="conversation-graph" className="topicGraphOverlay" role="dialog" aria-modal="true" aria-labelledby="conversation-graph-title">
@@ -282,6 +367,16 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                     <p>Open a saved discussion, or drag the blocks into your own arrangement. Longer discussions glow brighter; right-click a block to set its brightness yourself.</p>
                 </div>
                 <div className="topicGraphActions">
+                    {claudeCount > 0 && (
+                        <div className="conversationGraphFilter" role="group" aria-label="Show conversations from">
+                            {([["all", "All"], ["here", "This website"], ["claude", `Claude (${claudeCount})`]] as const).map(([value, label]) => (
+                                <button key={value} type="button" aria-pressed={filter === value}
+                                    className={filter === value ? "isActive" : ""} onClick={() => chooseFilter(value)}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     {Object.keys(saved).length > 0 && (
                         <button type="button" className="topicGraphReset" onClick={resetLayout} title="Put all blocks back into the grid">
                             <RotateCcw size={16} /> Tidy up
@@ -307,14 +402,14 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                         <span className="conversationGraphIcon"><Plus size={28} aria-hidden="true" /></span>
                         <span className="conversationGraphTitle">New</span>
                     </button>
-                    {conversations.map((conversation) => {
+                    {items.map((conversation) => {
                         const props = blockProps(conversation.id);
                         const t = brightness[conversation.id] ?? strength[conversation.id] ?? 0.5;
                         return (
                             <button
                                 key={conversation.id}
                                 type="button"
-                                className={`conversationGraphNode${draggingId === conversation.id ? " isDragging" : ""}`}
+                                className={`conversationGraphNode${conversation.source !== "here" ? " isClaude" : ""}${draggingId === conversation.id ? " isDragging" : ""}`}
                                 onMouseEnter={() => !draggingId && setHoveredId(conversation.id)}
                                 onMouseLeave={() => setHoveredId(null)}
                                 onFocus={() => setHoveredId(conversation.id)}
@@ -328,14 +423,17 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                                         y: Math.min(event.clientY, window.innerHeight - 140),
                                     });
                                 }}
-                                onClick={onClickBlock(() => onOpenConversation(conversation.messages, "timeline" in conversation ? conversation.timeline as TimelineEntry[] | undefined : undefined))}
+                                onClick={onClickBlock(conversation.open)}
                                 title={conversation.summary}
                                 {...props}
                                 style={{ ...props.style, ["--strength" as string]: t.toFixed(3) }}
                             >
                                 <span className="conversationGraphIcon">{conversation.icon}</span>
                                 <span className="conversationGraphTitle">{conversation.title}</span>
-                                <span className="conversationGraphCount">{conversation.messages.length} messages</span>
+                                <span className="conversationGraphCount">{conversation.count} messages</span>
+                                {conversation.source !== "here" && (
+                                    <span className="conversationGraphBadge">{SOURCE_BADGE[conversation.source]}</span>
+                                )}
                             </button>
                         );
                     })}
@@ -345,7 +443,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             {menu && (() => {
                 const manual = brightness[menu.id];
                 const value = manual ?? strength[menu.id] ?? 0.5;
-                const title = conversations.find((c) => c.id === menu.id)?.title;
+                const title = allItems.find((item) => item.id === menu.id)?.title;
                 return (
                     <div ref={menuRef} className="conversationGraphMenu" role="dialog" aria-label={`Brightness of ${title}`}
                         style={{ left: menu.x, top: menu.y }}>
@@ -379,10 +477,11 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                             : undefined}
                         >
                             {formatConversationDate(hoveredConversation.createdAt)}
+                            {hoveredConversation.source !== "here" && ` · from ${SOURCE_BADGE[hoveredConversation.source]}`}
                         </time>
                     </div>
                     <p className="conversationGraphSummary">{hoveredConversation.summary}</p>
-                    {hoveredConversation.messages.slice(0, 3).map((message, index) => (
+                    {(hoveredConversation.preview ?? []).map((message, index) => (
                         <p key={index}><strong>{message.role === "user" ? "You" : "Assistant"}:</strong> {message.content}</p>
                     ))}
                 </aside>

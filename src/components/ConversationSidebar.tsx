@@ -8,7 +8,7 @@ import {
     clearArchive,
     importFiles,
     listArchive,
-    loadArchiveMessages,
+    loadArchiveAsChat,
     searchArchive,
     type ArchiveMeta,
     type ArchiveSource,
@@ -171,13 +171,8 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
         }
         // Imported Claude conversations open in the transcript panel like the website's own.
         setActiveId(entry.id);
-        void loadArchiveMessages(entry.id).then((messages) => {
-            onOpenConversation(messages.map((message, index) => ({
-                id: `${entry.id}:${index}`,
-                role: message.role,
-                content: message.text,
-                speakerName: "Claude",
-            })));
+        void loadArchiveAsChat(entry.id).then((messages) => {
+            onOpenConversation(messages);
             toggle(false);
         }, () => setStatus("Could not open this conversation."));
     };

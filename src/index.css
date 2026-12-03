@@ -1725,6 +1725,51 @@ button:focus-visible {
     transition: none;
     box-shadow: 0 16px 40px rgba(0,0,0,0.5);
 }
+.conversationGraphNode.isClaude {
+    border-color: rgba(230, 140, 105, calc(0.08 + 0.62 * var(--strength)));
+    background: rgba(217, 119, 87, calc(0.03 + 0.38 * var(--strength)));
+    box-shadow: 0 0 calc(30px * var(--strength) * var(--strength)) rgba(230, 140, 105, calc(0.4 * var(--strength)));
+}
+.conversationGraphNode.isClaude:hover,
+.conversationGraphNode.isClaude:focus-visible {
+    border-color: rgba(240, 160, 125, calc(0.42 + 0.4 * var(--strength)));
+    background: rgba(217, 119, 87, calc(0.09 + 0.38 * var(--strength)));
+}
+.conversationGraphNode.isClaude.isDragging { box-shadow: 0 16px 40px rgba(0,0,0,0.5); }
+.conversationGraphBadge {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #ffd9c9;
+    background: rgba(217, 119, 87, 0.35);
+}
+.conversationGraphFilter {
+    display: flex;
+    padding: 3px;
+    gap: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+}
+.conversationGraphNode.isClaude .conversationGraphIcon { color: #f0a07d; font-weight: 700; }
+.conversationGraphFilter button {
+    white-space: nowrap;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 7px;
+    color: #c9d1ea;
+    background: transparent;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+.conversationGraphFilter button.isActive { color: white; background: rgba(90, 151, 255, 0.45); }
+@media (max-width: 700px) {
+    .conversationGraphFilter button { padding: 6px 8px; font-size: 0.74rem; }
+}
 .conversationGraphMenu {
     position: fixed;
     z-index: 200;
