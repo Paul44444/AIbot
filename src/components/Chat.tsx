@@ -151,8 +151,8 @@ function LinkedText({ text, onWord, onWordClick }: {
 
 /** Where an earlier version remembered the maximized panel; cleared, the panel always starts small. */
 const TRANSCRIPT_EXPANDED_KEY = "transcriptExpanded";
-/** Patient mode is on unless the user turned it off. */
-const PATIENT_MODE_OFF_KEY = "patientModeOff";
+/** Patient mode is off unless the user turned it on (a new key, so the hackathon default is forgotten). */
+const PATIENT_MODE_ON_KEY = "patientModeOn";
 /** How the patients behave (see PatientStyle); remembered, so a student can keep practising one type. */
 const PATIENT_STYLE_KEY = "patientStyle";
 
@@ -1197,9 +1197,10 @@ export default function Chat({
     // Patient mode: the characters play patients for a medical student to interview.
     const [patientMode, setPatientMode] = useState(() => {
         try {
-            return localStorage.getItem(PATIENT_MODE_OFF_KEY) !== "true";
+            localStorage.removeItem("patientModeOff");
+            return localStorage.getItem(PATIENT_MODE_ON_KEY) === "true";
         } catch {
-            return true;
+            return false;
         }
     });
     const patientModeRef = useRef(patientMode);
@@ -1255,7 +1256,7 @@ export default function Chat({
         setPatientMode(next);
         setRevealedCase(null);
         try {
-            localStorage.setItem(PATIENT_MODE_OFF_KEY, String(!next));
+            localStorage.setItem(PATIENT_MODE_ON_KEY, String(next));
         } catch {
             // Only for this visit then.
         }
