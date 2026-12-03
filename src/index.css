@@ -658,7 +658,8 @@ button:focus-visible {
 .pcBackButton {
     position: fixed;
     top: 20px;
-    left: 20px;
+    /* Right of the conversation list's button. */
+    left: 72px;
     z-index: 25;
     padding: 9px 16px;
     border: 1px solid rgba(255, 255, 255, 0.3);
@@ -768,7 +769,7 @@ button:focus-visible {
 }
 @media (max-width: 700px) {
     .ytPanel { top: 10px; z-index: 10001; }
-    .pcBackButton { top: 10px; left: 10px; }
+    .pcBackButton { top: 10px; left: 60px; }
 }
 
 /* Shared whiteboard: right of the transcript, above the group bar. */

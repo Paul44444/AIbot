@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import Chat, { type ChatHandle } from "./components/Chat";
 import TopicGraph from "./components/TopicGraph";
 import ConversationGraph from "./components/ConversationGraph";
+import ConversationSidebar from "./components/ConversationSidebar";
 import type { ChatMessage } from "./data/exampleConversations";
 import { FREE_CONVERSATION_TOPIC_ID } from "./data/topicTree";
 import { MessagesSquare, Network } from "lucide-react";
@@ -21,6 +22,19 @@ function App() {
                 selectedTopic={selectedTopic}
                 onTopicChange={setSelectedTopic}
                 pauseSceneStartup={showConversationGraph || showTopicGraph}
+            />
+
+            <ConversationSidebar
+                onNewConversation={() => {
+                    chatRef.current?.startNewConversation();
+                    setLoadedMessages(null);
+                    setSelectedTopic(FREE_CONVERSATION_TOPIC_ID);
+                }}
+                onOpenConversation={(messages) => {
+                    setShowConversationGraph(false);
+                    setShowTopicGraph(false);
+                    setLoadedMessages(messages);
+                }}
             />
 
             <button
