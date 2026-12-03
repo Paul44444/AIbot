@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Plus, RotateCcw, X } from "lucide-react";
+import { Plus, RotateCcw, Sun, X } from "lucide-react";
 import type { ChatMessage } from "../data/exampleConversations";
 import { loadAllConversations } from "../data/conversationStorage";
 import type { TimelineEntry } from "./Timeline";
@@ -10,6 +10,25 @@ const NEW_ID = "new";
 const PAD = 34;
 const GAP = 24;
 const DRAG_THRESHOLD = 5;
+// Brightness the user set by hand (0–1), by conversation id; otherwise it follows the length.
+const BRIGHTNESS_KEY = "conversationMapBrightness";
+
+function loadBrightness(): Record<string, number> {
+    try {
+        return JSON.parse(localStorage.getItem(BRIGHTNESS_KEY) ?? "{}") as Record<string, number>;
+    } catch {
+        return {};
+    }
+}
+
+function saveBrightness(values: Record<string, number>) {
+    try {
+        if (Object.keys(values).length) localStorage.setItem(BRIGHTNESS_KEY, JSON.stringify(values));
+        else localStorage.removeItem(BRIGHTNESS_KEY);
+    } catch {
+        // Storage full or blocked: the setting just isn't kept.
+    }
+}
 
 type Point = { x: number; y: number };
 type Layout = Record<string, Point>;
@@ -87,6 +106,9 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
     const [width, setWidth] = useState(0);
     const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 700px)").matches);
     const [draggingId, setDraggingId] = useState<string | null>(null);
+    const [brightness, setBrightness] = useState(loadBrightness);
+    const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<Drag | null>(null);
     const suppressClickRef = useRef(false);
@@ -197,6 +219,36 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         saveLayout(next);
     };
 
+    const changeBrightness = (id: string, value: number | null) => {
+        setBrightness((prev) => {
+            const next = { ...prev };
+            if (value === null) delete next[id];
+            else next[id] = value;
+            saveBrightness(next);
+            return next;
+        });
+    };
+
+    // The right-click menu closes on a click elsewhere, Escape, or scrolling the map.
+    useEffect(() => {
+        if (!menu) return;
+        const close = (event: Event) => {
+            if (event instanceof globalThis.KeyboardEvent && event.key !== "Escape") return;
+            if (event.type === "pointerdown" && menuRef.current?.contains(event.target as Node)) return;
+            if (event instanceof globalThis.KeyboardEvent) event.stopPropagation();
+            setMenu(null);
+        };
+        const canvas = canvasRef.current;
+        window.addEventListener("pointerdown", close, true);
+        window.addEventListener("keydown", close, true);
+        canvas?.addEventListener("scroll", close);
+        return () => {
+            window.removeEventListener("pointerdown", close, true);
+            window.removeEventListener("keydown", close, true);
+            canvas?.removeEventListener("scroll", close);
+        };
+    }, [menu]);
+
     const resetLayout = () => {
         setSaved({});
         saveLayout({});
@@ -227,7 +279,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                 <div>
                     <p className="topicGraphEyebrow">Conversation history</p>
                     <h2 id="conversation-graph-title">Your conversation map</h2>
-                    <p>Open a saved discussion, or drag the blocks into your own arrangement. Longer discussions glow brighter.</p>
+                    <p>Open a saved discussion, or drag the blocks into your own arrangement. Longer discussions glow brighter; right-click a block to set its brightness yourself.</p>
                 </div>
                 <div className="topicGraphActions">
                     {Object.keys(saved).length > 0 && (
@@ -257,7 +309,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                     </button>
                     {conversations.map((conversation) => {
                         const props = blockProps(conversation.id);
-                        const t = strength[conversation.id] ?? 0.5;
+                        const t = brightness[conversation.id] ?? strength[conversation.id] ?? 0.5;
                         return (
                             <button
                                 key={conversation.id}
@@ -267,6 +319,15 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                                 onMouseLeave={() => setHoveredId(null)}
                                 onFocus={() => setHoveredId(conversation.id)}
                                 onBlur={() => setHoveredId(null)}
+                                onContextMenu={(event) => {
+                                    event.preventDefault();
+                                    setHoveredId(null);
+                                    setMenu({
+                                        id: conversation.id,
+                                        x: Math.min(event.clientX, window.innerWidth - 250),
+                                        y: Math.min(event.clientY, window.innerHeight - 140),
+                                    });
+                                }}
                                 onClick={onClickBlock(() => onOpenConversation(conversation.messages, "timeline" in conversation ? conversation.timeline as TimelineEntry[] | undefined : undefined))}
                                 title={conversation.summary}
                                 {...props}
@@ -281,7 +342,35 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                 </div>
             </div>
 
-            {hoveredConversation && !draggingId && (
+            {menu && (() => {
+                const manual = brightness[menu.id];
+                const value = manual ?? strength[menu.id] ?? 0.5;
+                const title = conversations.find((c) => c.id === menu.id)?.title;
+                return (
+                    <div ref={menuRef} className="conversationGraphMenu" role="dialog" aria-label={`Brightness of ${title}`}
+                        style={{ left: menu.x, top: menu.y }}>
+                        <div className="conversationGraphMenuTitle">{title}</div>
+                        <label className="conversationGraphMenuRow">
+                            <Sun size={15} aria-hidden="true" />
+                            <span>Brightness</span>
+                            <output>{Math.round(value * 100)} %</output>
+                        </label>
+                        <input
+                            type="range" min={0} max={100} step={1} autoFocus
+                            aria-label="Brightness"
+                            value={Math.round(value * 100)}
+                            onChange={(event) => changeBrightness(menu.id, Number(event.target.value) / 100)}
+                        />
+                        <button type="button" className="conversationGraphMenuAuto"
+                            disabled={manual === undefined}
+                            onClick={() => changeBrightness(menu.id, null)}>
+                            {manual === undefined ? "Automatic (by length)" : "Back to automatic"}
+                        </button>
+                    </div>
+                );
+            })()}
+
+            {hoveredConversation && !draggingId && !menu && (
                 <aside className="conversationGraphPreview">
                     <div className="conversationGraphPreviewHeading">
                         <h3>{hoveredConversation.title}</h3>
