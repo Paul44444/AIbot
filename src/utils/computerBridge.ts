@@ -178,6 +178,9 @@ export function describeComputerCall(name: string, args: Record<string, unknown>
     }
 }
 
+/** What the characters are told while it is not. */
+export const COMPUTER_OFFLINE_NOTE = `[Computer] The user's computer is not connected right now. If they want you to see or do something on it (files, folders, commands), tell them in one sentence: click the screen button at the top left, start the bridge program and enter its pairing code; then you can work on their computer directly. Don't suggest uploading files instead.`;
+
 /** What the characters are told while the computer is connected. */
 export function computerContext(info: BridgeInfo) {
     const folders = info.shared_folders.length ? info.shared_folders.join(", ") : "none yet (ask the user to share one under the Computer button)";

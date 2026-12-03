@@ -2,7 +2,7 @@ import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
 import { calendarContext } from "./calendar";
 import { memoryContext, remember } from "./memory";
-import { COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
+import { COMPUTER_OFFLINE_NOTE, COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
 import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
     CHARACTERS,
@@ -685,7 +685,7 @@ export class GroupConversation {
     /** The user's settings plus what the group remembers from earlier conversations and the user's calendar. */
     private settingsWithMemory() {
         const mode = this.mode === "professional" ? `\n\n${PROFESSIONAL_RULES}` : "";
-        const computer = this.computerNote && !this.patients ? `\n\n${this.computerNote}` : "";
+        const computer = this.patients ? "" : `\n\n${this.computerNote ?? COMPUTER_OFFLINE_NOTE}`;
         return `${this.settings}\n\n${memoryContext()}\n\n${calendarContext()}${mode}${computer}`;
     }
 
