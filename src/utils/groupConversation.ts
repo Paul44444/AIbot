@@ -4,6 +4,7 @@ import { calendarContext } from "./calendar";
 import { memoryContext, remember } from "./memory";
 import { recordUsage, type UsageEvent } from "./claudeUsage";
 import { COMPUTER_OFFLINE_NOTE, COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
+import { HISTORY_TOOLS, isHistoryTool } from "./historySearch";
 import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
     CHARACTERS,
@@ -52,6 +53,8 @@ export type GroupCallbacks = {
     onDiagramRequest: (request: DiagramRequest) => void;
     /** A character uses the user's computer (only offered while the bridge is connected). */
     onComputerCall?: (call: ComputerCall) => void;
+    /** A character searches or opens the user's past conversations and sketches; returns what they get back. */
+    onHistoryCall?: (call: ComputerCall) => object;
     /** What a character is doing before their answer starts (null once it does), so a long wait is not a blank one. */
     onActivity?: (id: CharacterId, activity: BrainActivity | null) => void;
 };
@@ -252,6 +255,8 @@ export class GroupConversation {
     private computerNote: string | null = null;
     /** Computer calls of one reply still running, per character; the reply continues when all are back. */
     private pendingComputerCalls = new Map<CharacterId, number>();
+    /** Waiting for a character's current voice response to end (a new one can't start before). */
+    private afterResponse = new Map<CharacterId, (() => void)[]>();
     /** Text models the user chose for characters (null: the realtime model answers itself). */
     private brainModels = new Map<CharacterId, string | null>();
     /** ISO 639-1 code the user's speech is transcribed in; null lets the transcriber guess. */
@@ -363,7 +368,27 @@ export class GroupConversation {
 
     private functionTools() {
         if (this.patients) return [];
-        return this.computerNote ? [DRAW_DIAGRAM_TOOL, ...COMPUTER_TOOLS] : [DRAW_DIAGRAM_TOOL];
+        const tools = this.callbacks.onHistoryCall ? [DRAW_DIAGRAM_TOOL, ...HISTORY_TOOLS] : [DRAW_DIAGRAM_TOOL];
+        return this.computerNote ? [...tools, ...COMPUTER_TOOLS] : tools;
+    }
+
+    /** Runs once the character's current turn is over: their text model's reply, or their voice response. */
+    private whenTurnEnds(id: CharacterId, run: () => void) {
+        let done = false;
+        const once = () => { if (!done) { done = true; run(); } };
+        if (this.hasBrain(id)) {
+            const started = Date.now();
+            const check = () => {
+                if (this.signal.aborted) return;
+                if (!this.thinking.has(id) || Date.now() - started > 60_000) once();
+                else setTimeout(check, 100);
+            };
+            setTimeout(check, 0);
+            return;
+        }
+        this.afterResponse.set(id, [...(this.afterResponse.get(id) ?? []), once]);
+        // Should the end of the response go unnoticed, the result still arrives.
+        setTimeout(once, 10_000);
     }
 
     /** Hands a computer call's result back; once the reply's calls are all back, the character continues. */
@@ -581,6 +606,11 @@ export class GroupConversation {
                 onAudioStart: () => this.setSpeaking(id),
                 onAudioDone: () => { if (this.speaking === id) this.setSpeaking(null); },
                 onFunctionCall: (call) => this.handleFunctionCall(id, call),
+                onResponseDone: () => {
+                    const waiting = this.afterResponse.get(id) ?? [];
+                    this.afterResponse.delete(id);
+                    for (const run of waiting) run();
+                },
             });
             await waitForOpen(session.dc);
             this.signal.throwIfAborted();
@@ -797,6 +827,25 @@ export class GroupConversation {
             this.pendingComputerCalls.set(id, (this.pendingComputerCalls.get(id) ?? 0) + 1);
             this.dismissHands();
             this.callbacks.onComputerCall!({ id, callId: call.callId, name: call.name, args });
+            return;
+        }
+        if (isHistoryTool(call.name)) {
+            let args: Record<string, unknown> = {};
+            try {
+                args = JSON.parse(call.arguments);
+            } catch {
+                // The search then finds nothing and says so.
+            }
+            this.pendingComputerCalls.set(id, (this.pendingComputerCalls.get(id) ?? 0) + 1);
+            this.dismissHands();
+            let result: object;
+            try {
+                result = this.callbacks.onHistoryCall?.({ id, callId: call.callId, name: call.name, args }) ?? { ok: false, error: "Not available." };
+            } catch (error) {
+                result = { ok: false, error: String(error) };
+            }
+            // Handed back once the turn that made the call is over, so its words aren't cut off.
+            this.whenTurnEnds(id, () => this.finishComputerCall(id, call.callId, result));
             return;
         }
         if (call.name !== DRAW_DIAGRAM_TOOL.name) return;

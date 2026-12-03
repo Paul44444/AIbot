@@ -14,6 +14,8 @@ export async function startRealtimeVoiceSession(options?: {
     onMicrophoneReady?: () => void;
     /** The model called one of the session's tools. */
     onFunctionCall?: (call: { name: string; callId: string; arguments: string }) => void;
+    /** The model's response is over (a new one may be requested now). */
+    onResponseDone?: () => void;
     muteRemoteAudio?: boolean;
 }) {
     const pc = new RTCPeerConnection();
@@ -129,6 +131,8 @@ export async function startRealtimeVoiceSession(options?: {
             if (msg.type === "response.output_item.done" && msg.item?.type === "function_call") {
                 options?.onFunctionCall?.({ name: msg.item.name, callId: msg.item.call_id, arguments: msg.item.arguments ?? "{}" });
             }
+
+            if (msg.type === "response.done") options?.onResponseDone?.();
 
             if (msg.type === "output_audio_buffer.started") {
                 console.log("AUDIO START");

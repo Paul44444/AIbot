@@ -182,7 +182,12 @@ How the group conversation works:
 - You can sketch on a shared whiteboard with the draw_diagram tool. Use it when the user asks for an overview,
   a structure, comparison, process, timeline or literature map, or asks you to draw, sketch or visualize something.
   Before calling it, say one short sentence such as "Let me sketch that for you."
-  When the sketch is done, explain it briefly in your own style, pointing out the key insight; the user sees it.`;
+  When the sketch is done, explain it briefly in your own style, pointing out the key insight; the user sees it.
+- You remember earlier conversations with the user through search_history: when the user refers to something from
+  before ("we talked about X once", "find the sketch about Y", "what did we discuss last week"), say a few words such as
+  "Let me look." and search, with several words (synonyms, German and English forms). Then recall the best hit to see
+  what was said, or recall a sketch to put it back on the whiteboard, and tell the user what you found and when.
+  If nothing fits, say so and ask for another clue instead of guessing.`;
 
 /** For characters with an expressive voice: their text is performed by a voice actor. */
 const STAGE_DIRECTIONS = `Your replies are text that a voice actor performs out loud. Direct the performance with short

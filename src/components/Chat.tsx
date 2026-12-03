@@ -7,6 +7,7 @@ import type { Message } from "../types/chat";
 import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
+import { recall, searchHistory } from "../utils/historySearch";
 import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
@@ -1587,6 +1588,13 @@ export default function Chat({
             onAddresseeChange: setAddressee,
             onDiagramRequest: (request) => { void drawDiagram(request); },
             onComputerCall: (call) => { void handleComputerCall(call); },
+            onHistoryCall: (call) => {
+                if (call.name === "search_history") return searchHistory(call.args, conversationNodeIdRef.current);
+                const { result, sketch } = recall(call.args.id);
+                // A sketch found again goes back on the whiteboard, ready to be discussed or changed.
+                if (sketch) openSketchRef.current?.(toSketchRef.current!(sketch.message, `${sketch.conversationId}-${sketch.index}`));
+                return result;
+            },
             onConnectionError: (id, error) => {
                 updateOpenRequest((entry) => ({ ...entry, doneAt: Date.now() }));
                 console.error(`${CHARACTER_BY_ID[id].name} could not join:`, error);
@@ -1942,6 +1950,12 @@ ${topicGuidance}
                 + "To change it, use draw_diagram with revise true: it starts from this sketch and keeps its layout.]";
         void ensureGroup().sendText(text, shown).catch((error: unknown) => console.error("Could not share the sketch:", error));
     };
+
+    // The group is set up once; these always point at the current helpers.
+    const openSketchRef = useRef(openSketch);
+    openSketchRef.current = openSketch;
+    const toSketchRef = useRef(toSketch);
+    toSketchRef.current = toSketch;
 
     const openLatestSketch = () => {
         const latest = sketchLibrary.current.at(-1) ?? sketchLibrary.earlier[0]?.sketches.at(-1);
