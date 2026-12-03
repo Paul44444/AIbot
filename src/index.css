@@ -1692,7 +1692,7 @@ button:focus-visible {
 .conversationGraphSpace {
     position: relative;
     min-width: 100%;
-    padding-bottom: 250px;
+    padding-bottom: 140px;
 }
 .conversationGraphNode {
     --strength: 0.5;
@@ -1837,6 +1837,7 @@ button:focus-visible {
 }
 .conversationGraphNew {
     --strength: 1;
+    cursor: pointer;
     box-shadow: none;
     color: #eafff2;
     border-color: #48bd80;

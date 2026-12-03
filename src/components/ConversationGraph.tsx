@@ -6,7 +6,10 @@ import { ARCHIVE_UPDATED_EVENT, backfillTextLengths, listArchive, loadArchiveAsC
 import type { TimelineEntry } from "./Timeline";
 
 // Where the user has dragged the blocks, by conversation id ("new" is the New block).
-const LAYOUT_KEY = "conversationMapLayout";
+// Only blocks the user moved are kept; the rest flow in date order around them.
+// (Version 1 pinned every block on the first drag, which froze the order.)
+const LAYOUT_KEY = "conversationMapLayout2";
+const OLD_LAYOUT_KEY = "conversationMapLayout";
 const NEW_ID = "new";
 const PAD = 34;
 const GAP = 24;
@@ -36,6 +39,7 @@ type Layout = Record<string, Point>;
 
 function loadLayout(): Layout {
     try {
+        localStorage.removeItem(OLD_LAYOUT_KEY);
         return JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Layout;
     } catch {
         return {};
@@ -172,6 +176,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         };
     }, []);
 
+    // Oldest first, so the newest conversations end up at the bottom, next to New.
     const allItems = useMemo<MapItem[]>(() => [
         ...conversations.map((c): MapItem => ({
             id: c.id,
@@ -185,7 +190,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             preview: c.messages.slice(0, 3),
             open: () => onOpenConversation(c.messages, "timeline" in c ? c.timeline as TimelineEntry[] | undefined : undefined),
         })),
-        ...[...archive].sort((a, b) => a.createdAt - b.createdAt).map((meta): MapItem => ({
+        ...archive.map((meta): MapItem => ({
             id: meta.id,
             source: meta.source,
             title: meta.title,
@@ -196,7 +201,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             length: meta.textLength ?? meta.messageCount * 400,
             open: () => { void loadArchiveAsChat(meta.id).then((messages) => onOpenConversation(messages)); },
         })),
-    ], [conversations, archive, onOpenConversation]);
+    ].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)), [conversations, archive, onOpenConversation]);
     const items = useMemo(
         () => allItems.filter((item) => filter === "all" || (filter === "here") === (item.source === "here")),
         [allItems, filter],
@@ -225,11 +230,14 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
     }, []);
 
     const size = narrow ? { w: 132, h: 120 } : { w: 160, h: 140 };
-    const ids = useMemo(() => [NEW_ID, ...items.map((item) => item.id)], [items]);
-    const positions = useMemo(
+    const ids = useMemo(() => [...items.map((item) => item.id), NEW_ID], [items]);
+    const placed = useMemo(
         () => (width ? placeBlocks(ids, saved, width, size) : {}),
         [ids, saved, width, size.w, size.h], // eslint-disable-line react-hooks/exhaustive-deps -- size is rebuilt each render
     );
+    // While a block is dragged the others hold still; they make room once it is dropped.
+    const [dragged, setDragged] = useState<{ id: string; at: Point; frozen: Layout } | null>(null);
+    const positions = dragged ? { ...dragged.frozen, [dragged.id]: dragged.at } : placed;
 
     // Longer discussions stand out, short ones fade back (log scale, relative to the others).
     const strength = useMemo(() => {
@@ -248,13 +256,22 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         { w: 0, h: 0 },
     );
 
-    const moveTo = (id: string, p: Point) => {
-        // The first move pins every block where it is, so the others don't shuffle around.
-        setSaved((prev) => ({ ...positions, ...prev, [id]: { x: Math.max(0, Math.round(p.x)), y: Math.max(0, Math.round(p.y)) } }));
+    // The map opens at the bottom, where the newest conversations are, and follows
+    // new rows (the Claude imports load a moment later) until the user scrolls up.
+    const userScrolledRef = useRef(false);
+    useLayoutEffect(() => {
+        const canvas = canvasRef.current;
+        if (canvas && !userScrolledRef.current && extent.h) canvas.scrollTop = canvas.scrollHeight;
+    }, [extent.h]);
+    const onCanvasScroll = () => {
+        const canvas = canvasRef.current;
+        if (canvas) userScrolledRef.current = canvas.scrollTop + canvas.clientHeight < canvas.scrollHeight - 4;
     };
 
+    const clampPoint = (p: Point): Point => ({ x: Math.max(0, Math.round(p.x)), y: Math.max(0, Math.round(p.y)) });
+
     const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
-        if (event.button !== 0 || !positions[id]) return;
+        if (event.button !== 0 || !positions[id] || id === NEW_ID) return;
         dragRef.current = { id, pointer: { x: event.clientX, y: event.clientY }, start: positions[id], moved: false };
         suppressClickRef.current = false;
     };
@@ -271,7 +288,8 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             setDraggingId(drag.id);
             setHoveredId(null);
         }
-        moveTo(drag.id, { x: drag.start.x + dx, y: drag.start.y + dy });
+        const at = clampPoint({ x: drag.start.x + dx, y: drag.start.y + dy });
+        setDragged((prev) => ({ id: drag.id, at, frozen: prev?.frozen ?? placed }));
     };
 
     const onPointerUp = () => {
@@ -280,10 +298,12 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         if (!drag?.moved) return;
         suppressClickRef.current = true;
         setDraggingId(null);
-        setSaved((current) => {
-            saveLayout(current);
-            return current;
-        });
+        const at = dragged?.id === drag.id ? dragged.at : null;
+        setDragged(null);
+        if (!at) return;
+        const next = { ...saved, [drag.id]: at };
+        setSaved(next);
+        saveLayout(next);
     };
 
     const onClickBlock = (action: () => void) => () => {
@@ -298,9 +318,9 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
     const onKeyDown = (id: string) => (event: KeyboardEvent<HTMLButtonElement>) => {
         const step = event.shiftKey ? 64 : 16;
         const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
-        if (!event.altKey || !delta || !positions[id]) return;
+        if (!event.altKey || !delta || !positions[id] || id === NEW_ID) return;
         event.preventDefault();
-        const next = { ...positions, ...saved, [id]: { x: Math.max(0, positions[id].x + delta[0]), y: Math.max(0, positions[id].y + delta[1]) } };
+        const next = { ...saved, [id]: clampPoint({ x: positions[id].x + delta[0], y: positions[id].y + delta[1] }) };
         setSaved(next);
         saveLayout(next);
     };
@@ -388,7 +408,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                 </div>
             </header>
 
-            <div className="conversationGraphCanvas" ref={canvasRef}>
+            <div className="conversationGraphCanvas" ref={canvasRef} onScroll={onCanvasScroll}>
                 <div className="conversationGraphSpace" style={{ width: extent.w, height: extent.h }}>
                     <button
                         type="button"
