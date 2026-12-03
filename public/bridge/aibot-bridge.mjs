@@ -323,7 +323,8 @@ const server = http.createServer(async (req, res) => {
             saveConfig();
             wrongTries = 0;
             pairingCode = newCode();
-            console.log(`  Paired with ${origin}.`);
+            console.log(`  Paired with ${origin}. For another website or browser:`);
+            showCode();
             return send(res, 200, { token: newToken }, origin);
         }
         if (!client) return send(res, 401, { error: "Not paired" }, origin);
