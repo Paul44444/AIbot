@@ -4,7 +4,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 // draws it, so the model only has to get the content and structure right.
 
 type Line = { speaker: string; text: string };
-type DiagramRequest = { request?: string; depth?: "simple" | "rich"; lines?: Line[]; artist?: string };
+type DiagramRequest = { request?: string; depth?: "simple" | "rich"; lines?: Line[]; artist?: string; base?: unknown };
 
 // Rich overviews (e.g. literature maps) are worth the stronger, slower model.
 const MODELS = { simple: "gpt-5.4-mini", rich: "gpt-5.5" };
@@ -33,7 +33,7 @@ const SCHEMA = {
             items: {
                 type: "object",
                 additionalProperties: false,
-                required: ["id", "label", "detail", "icon", "group", "emphasis"],
+                required: ["id", "label", "detail", "icon", "group", "emphasis", "color"],
                 properties: {
                     id: { type: "string" },
                     label: { type: "string" },
@@ -41,6 +41,8 @@ const SCHEMA = {
                     icon: nullableString,
                     group: nullableString,
                     emphasis: { type: "string", enum: ["normal", "key", "note"] },
+                    // A box's own colour; null takes its group's.
+                    color: { type: ["string", "null"], enum: [...COLORS, null] },
                 },
             },
         },
@@ -73,9 +75,17 @@ Good diagrams:
 - Mark the 1–3 most important nodes with emphasis "key"; use "note" for caveats or open questions.
 - Choose "LR" for processes, timelines and cause chains; "TB" for hierarchies and overviews (the viewer may flip it to fit).
 - "takeaway" is one sentence with the main insight.
+- "color" on a node is null (it takes its group's colour) unless a box needs its own colour.
 - Write in the language of the conversation.
 - Only name specific papers, authors or numbers you are confident are real. Otherwise describe the idea or
   research strand without inventing citations.`;
+
+/** The positions are the browser's business; the model only sees the content. */
+function withoutLayout(spec: object) {
+    const { positions: _positions, ...rest } = spec as { positions?: unknown };
+    void _positions;
+    return rest;
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method !== "POST") return res.status(405).send("Method not allowed");
@@ -84,6 +94,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const request = String(body.request ?? "").slice(0, 1500);
     if (!request.trim()) return res.status(400).json({ error: "Missing request" });
     const lines = (body.lines ?? []).slice(-14).map((line) => `${String(line.speaker).slice(0, 40)}: ${String(line.text).slice(0, 700)}`);
+    // Revising: the sketch on the whiteboard (often edited by the user) is the starting point.
+    const base = body.base && typeof body.base === "object" ? JSON.stringify(withoutLayout(body.base)).slice(0, 24_000) : null;
+    const task = base
+        ? `The sketch on the whiteboard now, as JSON (the user may have edited it; their changes are deliberate):\n${base}\n\n`
+            + `${body.artist ?? "A friend"} wants to change it: ${request}\n\n`
+            + "Return the complete updated diagram. Keep every box, arrow, group, text and colour the request does not ask to change, "
+            + "and keep the ids of boxes that stay. New boxes get new ids."
+        : `${body.artist ?? "A friend"} wants to sketch: ${request}`;
 
     try {
         const response = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -101,7 +119,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     { role: "system", content: GUIDE },
                     {
                         role: "user",
-                        content: `Recent conversation:\n${lines.join("\n") || "(none)"}\n\n${body.artist ?? "A friend"} wants to sketch: ${request}`,
+                        content: `Recent conversation:\n${lines.join("\n") || "(none)"}\n\n${task}`,
                     },
                 ],
             }),

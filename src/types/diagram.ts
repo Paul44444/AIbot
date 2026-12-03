@@ -17,7 +17,11 @@ export type DiagramSpec = {
         icon: string | null;
         group: string | null;
         emphasis: "normal" | "key" | "note";
+        /** A colour the user picked for this box; otherwise it takes its group's. */
+        color?: DiagramColor | null;
     }[];
     edges: { from: string; to: string; label: string | null; dashed: boolean }[];
     takeaway: string | null;
+    /** Box centres the user arranged by hand; without them the sketch is laid out automatically. */
+    positions?: Record<string, { x: number; y: number }>;
 };

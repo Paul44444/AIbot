@@ -30,6 +30,8 @@ export type DiagramRequest = {
     callId: string;
     request: string;
     depth: "simple" | "rich";
+    /** Change the sketch on the whiteboard instead of drawing a new one. */
+    revise: boolean;
     lines: { speaker: string; text: string }[];
 };
 
@@ -468,14 +470,15 @@ export class GroupConversation {
         await this.attachMicrophone();
     }
 
-    async sendText(text: string) {
+    /** Sends a typed message; `shown` is what the transcript shows when that differs from what the character reads. */
+    async sendText(text: string, shown = text) {
         const target = addressedCharacter(text) ?? this.addressee;
         this.interruptAll();
         this.callbacks.onHands([]);
         await this.setAddressee(target);
         if (this.hasBrain(target)) {
             this.recordUserLine(text, target, target);
-            this.callbacks.onUserText(text);
+            this.callbacks.onUserText(shown);
             void this.think(target, { quick: true });
             return;
         }
@@ -483,7 +486,7 @@ export class GroupConversation {
         this.signal.throwIfAborted();
         this.tellVideoPosition(target);
         this.recordUserLine(text, target, target);
-        this.callbacks.onUserText(text);
+        this.callbacks.onUserText(shown);
         sendRealtimeText(session.dc, text);
     }
 
@@ -797,7 +800,7 @@ export class GroupConversation {
             return;
         }
         if (call.name !== DRAW_DIAGRAM_TOOL.name) return;
-        let args: { request?: string; depth?: string } = {};
+        let args: { request?: string; depth?: string; revise?: boolean } = {};
         try {
             args = JSON.parse(call.arguments);
         } catch {
@@ -814,6 +817,7 @@ export class GroupConversation {
             callId: call.callId,
             request,
             depth: args.depth === "rich" ? "rich" : "simple",
+            revise: args.revise === true,
             lines: this.lines.slice(-14),
         });
     }

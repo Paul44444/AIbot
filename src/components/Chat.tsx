@@ -47,6 +47,7 @@ import { ApprovalDialog, ComputerPanel, useComputerBridge, type ApprovalAnswer }
 import UsagePanel, { UsageButton } from "./UsagePanel";
 import Timeline, { archivedTimeline, type TimelineEntry } from "./Timeline";
 import type { DiagramSpec } from "../types/diagram";
+import { describeSpec } from "../utils/describeSketch";
 import type { DiagramState, SketchEntry, SketchLibrary } from "./DiagramPanel";
 import type { YouTubeHandle, YouTubeRequest } from "./YouTubePanel";
 import { formatTime, type VideoDetails } from "../types/youtube";
@@ -1055,6 +1056,8 @@ type ChatProps = {
 
 const LazySceneView = lazy(() => import("./SceneView"));
 const LazyDiagramPanel = lazy(() => import("./DiagramPanel"));
+/** Sketches the user edited show up under "You" in this colour. */
+const USER_SKETCH_COLOR = "#9fc6ff";
 const LazyYouTubePanel = lazy(() => import("./YouTubePanel"));
 const LazyCalendarPanel = lazy(() => import("./CalendarPanel"));
 const LazyExampleInterview = lazy(() => import("./ExampleInterview"));
@@ -1389,22 +1392,31 @@ export default function Chat({
     };
 
     const [diagram, setDiagram] = useState<DiagramState | null>(null);
+    /** The sketch on the whiteboard now: a revision ("change the sketch") starts from it. */
+    const latestSketchRef = useRef<DiagramSpec | null>(null);
 
     const drawDiagram = async (request: DiagramRequest) => {
         const signal = conversationAbortRef.current.signal;
         const artist = CHARACTER_BY_ID[request.id];
         const sketch = { artistName: artist.name, artistColor: artist.color, request: request.request };
+        const base = request.revise ? latestSketchRef.current : null;
         setDiagram({ ...sketch, status: "drawing" });
         try {
             const response = await fetch("/api/diagram", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ request: request.request, depth: request.depth, lines: request.lines, artist: artist.name }),
+                body: JSON.stringify({ request: request.request, depth: request.depth, lines: request.lines, artist: artist.name, base }),
                 signal,
             });
             if (!response.ok) throw new Error(`Diagram failed: ${response.status}`);
             const spec = await response.json() as DiagramSpec;
             if (signal.aborted) return;
+            // Boxes that stayed keep the place the user gave them; new ones are placed next to their neighbours.
+            if (base?.positions) {
+                const kept = Object.entries(base.positions).filter(([id]) => spec.nodes.some((node) => node.id === id));
+                if (kept.length) spec.positions = Object.fromEntries(kept);
+            }
+            latestSketchRef.current = spec;
             const messageId = crypto.randomUUID();
             setDiagram({ ...sketch, status: "ready", spec, key: messageId });
             setRealtimeMessages((prev) => [...prev, { id: messageId, role: "assistant", speaker: request.id, content: `✏️ ${spec.title}`, diagram: spec }]);
@@ -1852,6 +1864,8 @@ ${topicGuidance}
     [historyVersion]);
 
     const toSketch = (message: Message | ChatMessage, fallbackKey: string): SketchEntry => {
+        // The user's own versions of a sketch.
+        if (message.role === "user") return { key: message.id ?? fallbackKey, spec: message.diagram!, artistName: "You", artistColor: USER_SKETCH_COLOR };
         const artist = characterBySpeaker(message.speaker) ?? CHARACTER_BY_ID.jenny;
         return { key: message.id ?? fallbackKey, spec: message.diagram!, artistName: artist.name, artistColor: artist.color };
     };
@@ -1873,8 +1887,32 @@ ${topicGuidance}
     const sketchCount = sketchLibrary.current.length + sketchLibrary.earlier.reduce((sum, group) => sum + group.sketches.length, 0);
 
     const openSketch = (entry: SketchEntry) => {
+        latestSketchRef.current = entry.spec;
         setDiagram({ status: "ready", artistName: entry.artistName, artistColor: entry.artistColor, request: "", spec: entry.spec, key: entry.key });
     };
+    /** Keeps the user's edited version: updates their own earlier version, or adds it next to the original. */
+    const saveSketch = (spec: DiagramSpec) => {
+        const key = diagram?.key;
+        const own = key !== undefined && realtimeMessages.some((message) => message.id === key && message.role === "user" && message.diagram);
+        const id = own ? key! : crypto.randomUUID();
+        if (own) {
+            setRealtimeMessages((prev) => prev.map((message) => message.id === id ? { ...message, content: `✏️ ${spec.title}`, diagram: spec } : message));
+        } else {
+            setRealtimeMessages((prev) => [...prev, { id, role: "user", content: `✏️ ${spec.title}`, diagram: spec }]);
+        }
+        latestSketchRef.current = spec;
+        setDiagram({ status: "ready", artistName: "You", artistColor: USER_SKETCH_COLOR, request: "", spec, key: id });
+    };
+
+    /** Gives the user's version to the character they are talking to, with what should change. */
+    const shareSketch = (spec: DiagramSpec, note: string) => {
+        saveSketch(spec);
+        const shown = note || "Here is my version of the sketch.";
+        const text = `${shown}\n\n[I edited the whiteboard sketch; this is my version, now on the whiteboard:\n${describeSpec(spec)}\n`
+            + "To change it, use draw_diagram with revise true: it starts from my version and keeps my layout.]";
+        void ensureGroup().sendText(text, shown).catch((error: unknown) => console.error("Could not share the sketch:", error));
+    };
+
     const openLatestSketch = () => {
         const latest = sketchLibrary.current.at(-1) ?? sketchLibrary.earlier[0]?.sketches.at(-1);
         if (latest) openSketch(latest);
@@ -2100,7 +2138,8 @@ ${topicGuidance}
 
             {diagram && (
                 <Suspense fallback={null}>
-                    <LazyDiagramPanel diagram={diagram} library={sketchLibrary} onOpen={openSketch} onClose={() => setDiagram(null)} />
+                    <LazyDiagramPanel diagram={diagram} library={sketchLibrary} onOpen={openSketch} onClose={() => setDiagram(null)}
+                        onSave={saveSketch} onShare={shareSketch} shareTarget={CHARACTER_BY_ID[addressee].name} />
                 </Suspense>
             )}
 

@@ -249,8 +249,12 @@ export const DRAW_DIAGRAM_TOOL = {
                 enum: ["simple", "rich"],
                 description: "rich for complex overviews such as literature maps or multi-part systems; simple otherwise (faster).",
             },
+            revise: {
+                type: "boolean",
+                description: "true to change the sketch that is on the whiteboard now (for example one the user edited and gave you): it starts from that version and keeps the user's changes and layout. false for a new sketch.",
+            },
         },
-        required: ["request", "depth"],
+        required: ["request", "depth", "revise"],
     },
 } as const;
 
