@@ -44,7 +44,7 @@ import {
 import { GroupConversation, warmUpBrain, type BrainActivity, type ComputerCall, type DiagramRequest, type RaisedHand } from "../utils/groupConversation";
 import { computerContext, describeComputerCall, needsApproval, runBridgeTool, toolNameForBridge, type ToolResult } from "../utils/computerBridge";
 import { ApprovalDialog, ComputerPanel, useComputerBridge, type ApprovalAnswer } from "./ComputerPanel";
-import Timeline, { type TimelineEntry } from "./Timeline";
+import Timeline, { archivedTimeline, type TimelineEntry } from "./Timeline";
 import type { DiagramSpec } from "../types/diagram";
 import type { DiagramState, SketchEntry, SketchLibrary } from "./DiagramPanel";
 import type { YouTubeHandle, YouTubeRequest } from "./YouTubePanel";
@@ -1045,6 +1045,8 @@ export type ChatHandle = { startNewConversation: () => void };
 type ChatProps = {
     ref?: Ref<ChatHandle>;
     loadedMessages?: ChatMessage[] | null;
+    /** The time bar saved with the loaded conversation. */
+    loadedTimeline?: TimelineEntry[];
     selectedTopic?: string;
     onTopicChange?: (topicId: string) => void;
     pauseSceneStartup?: boolean;
@@ -1118,6 +1120,7 @@ function limitTextToSentences(text: string, maximumSentences: number): string {
 export default function Chat({
     ref,
     loadedMessages,
+    loadedTimeline,
     selectedTopic = FREE_CONVERSATION_TOPIC_ID,
     onTopicChange,
     pauseSceneStartup = false,
@@ -1278,6 +1281,9 @@ export default function Chat({
     const [brainActivity, setBrainActivity] = useState<BrainActivity | null>(null);
     // When each request was asked and answered (see Timeline).
     const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
+    const timelineRef = useRef(timeline);
+    timelineRef.current = timeline;
+    const lastSavedAnsweredRef = useRef(0);
     /** Changes the request still waiting for its answer, if any. */
     const updateOpenRequest = (change: (entry: TimelineEntry) => TimelineEntry) => setTimeline((entries) => {
         const index = entries.length - 1;
@@ -1825,6 +1831,7 @@ ${topicGuidance}
         speakingText,
     } = useChatLogic(null, selectedTopic);
 
+    const shownLoadedTimeline = useMemo(() => archivedTimeline(loadedTimeline), [loadedTimeline]);
     const displayedMessages = (loadedMessages ?? [...messages, ...realtimeMessages])
         .filter((message) => !(message.role === "user" && message.content.trim() === "..."));
 
@@ -1886,8 +1893,9 @@ ${topicGuidance}
                 && message.content.trim() !== "..."
         );
         if (currentMessages.length) {
-            upsertConversationNode(conversationNodeIdRef.current, currentMessages);
+            upsertConversationNode(conversationNodeIdRef.current, currentMessages, timelineRef.current);
         }
+        setTimeline([]);
         // Stop old callbacks before clearing UI and assigning a fresh history ID.
         conversationAbortRef.current.abort();
         conversationAbortRef.current = new AbortController();
@@ -1914,6 +1922,7 @@ ${topicGuidance}
         setInput("");
         conversationNodeIdRef.current = crypto.randomUUID();
         lastSavedMessageCountRef.current = 0;
+        lastSavedAnsweredRef.current = 0;
         lastMessageCountRef.current = 0;
         setConversationVersion((version) => version + 1);
         requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".uiOverlay input")?.focus());
@@ -2028,17 +2037,21 @@ ${topicGuidance}
 
         if (currentMessages.length < 2) return;
 
-        if (currentMessages.length === lastSavedMessageCountRef.current) {
+        // Saved again when a message arrives or an answer finishes (its time on the bar).
+        const answered = timeline.filter((entry) => entry.doneAt).length;
+        if (currentMessages.length === lastSavedMessageCountRef.current && answered === lastSavedAnsweredRef.current) {
             return;
         }
 
         lastSavedMessageCountRef.current = currentMessages.length;
+        lastSavedAnsweredRef.current = answered;
 
         upsertConversationNode(
             conversationNodeIdRef.current,
-            currentMessages
+            currentMessages,
+            timeline,
         );
-    }, [messages, realtimeMessages, loadedMessages]);
+    }, [messages, realtimeMessages, loadedMessages, timeline]);
 
     // Track topic progress based on conversation exchanges
     useEffect(() => {
@@ -2287,7 +2300,12 @@ ${topicGuidance}
                 </label>
             </div>
 
-            <Timeline entries={timeline} expanded={transcriptExpanded} onNavigate={jumpToMessage} />
+            <Timeline
+                entries={loadedMessages ? shownLoadedTimeline : timeline}
+                archived={!!loadedMessages}
+                expanded={transcriptExpanded}
+                onNavigate={jumpToMessage}
+            />
 
             <ChatTranscript key={`transcript-${conversationVersion}`}
                 messages={displayedMessages}

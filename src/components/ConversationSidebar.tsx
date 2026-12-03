@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FolderInput, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, Trash2, Upload, X } from "lucide-react";
+import type { TimelineEntry } from "./Timeline";
 import { loadStoredConversations, type StoredConversation } from "../data/conversationStorage";
 import type { ChatMessage } from "../data/exampleConversations";
 import {
@@ -126,7 +127,7 @@ function Reader({ meta, onClose }: { meta: ArchiveMeta; onClose: () => void }) {
 }
 
 export default function ConversationSidebar({ onOpenConversation, onNewConversation }: {
-    onOpenConversation: (messages: ChatMessage[]) => void;
+    onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[]) => void;
     onNewConversation: () => void;
 }) {
     const [open, setOpen] = useState(readOpen);
@@ -218,7 +219,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
             const conversation = website.find((candidate) => `here:${candidate.id}` === entry.id);
             if (!conversation) return;
             setReading(null);
-            onOpenConversation(conversation.messages);
+            onOpenConversation(conversation.messages, conversation.timeline);
             toggle(false);
             return;
         }

@@ -32,18 +32,29 @@ function seconds(ms: number) {
     return total < 60 ? `${total} s` : `${Math.floor(total / 60)} min ${String(total % 60).padStart(2, "0")} s`;
 }
 
-export default function Timeline({ entries, expanded, onNavigate }: {
+/** A saved conversation's timeline: answers still open when it was saved end where they stood. */
+export function archivedTimeline(entries: TimelineEntry[] | undefined): TimelineEntry[] {
+    return (entries ?? []).map((entry) => entry.doneAt ? entry : { ...entry, doneAt: entry.firstAt ?? entry.at });
+}
+
+export default function Timeline({ entries, expanded, onNavigate, archived = false }: {
     entries: TimelineEntry[];
     expanded: boolean;
     onNavigate: (messageId: string) => void;
+    /** A saved conversation: the axis ends with its last answer instead of running to now. */
+    archived?: boolean;
 }) {
-    const [now, setNow] = useState(() => Date.now());
+    const [clockNow, setNow] = useState(() => Date.now());
     const waiting = entries.some((entry) => !entry.doneAt);
     useEffect(() => {
+        if (archived) return;
         // Every second while an answer is on its way, otherwise often enough for the axis to keep up.
         const timer = window.setInterval(() => setNow(Date.now()), waiting ? 1000 : 15_000);
         return () => window.clearInterval(timer);
-    }, [waiting]);
+    }, [waiting, archived]);
+    const now = archived
+        ? Math.max(0, ...entries.map((entry) => entry.doneAt ?? entry.at))
+        : clockNow;
 
     if (!entries.length) return null;
     const start = entries[0].at;
@@ -64,7 +75,7 @@ export default function Timeline({ entries, expanded, onNavigate }: {
             {ticks.map((tick) => (
                 <span key={tick} className="tlTick" style={{ top: y(tick) }}>{clock.format(tick)}</span>
             ))}
-            <span className="tlNow" style={{ top: y(now) }} />
+            {!archived && <span className="tlNow" style={{ top: y(now) }} />}
             {entries.map((entry) => {
                 const done = entry.doneAt ?? now;
                 const color = entry.character ? CHARACTER_BY_ID[entry.character].color : "#c9d3ff";

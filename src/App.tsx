@@ -4,6 +4,7 @@ import TopicGraph from "./components/TopicGraph";
 import ConversationGraph from "./components/ConversationGraph";
 import ConversationSidebar from "./components/ConversationSidebar";
 import type { ChatMessage } from "./data/exampleConversations";
+import type { TimelineEntry } from "./components/Timeline";
 import { FREE_CONVERSATION_TOPIC_ID } from "./data/topicTree";
 import { MessagesSquare, Network } from "lucide-react";
 
@@ -13,12 +14,14 @@ function App() {
     const [showConversationGraph, setShowConversationGraph] = useState(false);
     const [selectedTopic, setSelectedTopic] = useState(FREE_CONVERSATION_TOPIC_ID);
     const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | null>(null);
+    const [loadedTimeline, setLoadedTimeline] = useState<TimelineEntry[] | undefined>();
 
     return (
         <>
             <Chat
                 ref={chatRef}
                 loadedMessages={loadedMessages}
+                loadedTimeline={loadedTimeline}
                 selectedTopic={selectedTopic}
                 onTopicChange={setSelectedTopic}
                 pauseSceneStartup={showConversationGraph || showTopicGraph}
@@ -30,10 +33,11 @@ function App() {
                     setLoadedMessages(null);
                     setSelectedTopic(FREE_CONVERSATION_TOPIC_ID);
                 }}
-                onOpenConversation={(messages) => {
+                onOpenConversation={(messages, timeline) => {
                     setShowConversationGraph(false);
                     setShowTopicGraph(false);
                     setLoadedMessages(messages);
+                    setLoadedTimeline(timeline);
                 }}
             />
 
@@ -85,8 +89,9 @@ function App() {
                         setShowTopicGraph(false);
                     }}
                     onClose={() => setShowConversationGraph(false)}
-                    onOpenConversation={(messages) => {
+                    onOpenConversation={(messages, timeline) => {
                         setLoadedMessages(messages);
+                        setLoadedTimeline(timeline);
                         setShowConversationGraph(false);
                     }}
                 />

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { Plus, RotateCcw, X } from "lucide-react";
 import type { ChatMessage } from "../data/exampleConversations";
 import { loadAllConversations } from "../data/conversationStorage";
+import type { TimelineEntry } from "./Timeline";
 
 // Where the user has dragged the blocks, by conversation id ("new" is the New block).
 const LAYOUT_KEY = "conversationMapLayout";
@@ -74,7 +75,7 @@ function placeBlocks(ids: string[], saved: Layout, width: number, size: { w: num
 type ConversationGraphProps = {
     onClose: () => void;
     onNewConversation: () => void;
-    onOpenConversation: (messages: ChatMessage[]) => void;
+    onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[]) => void;
 };
 
 type Drag = { id: string; pointer: Point; start: Point; moved: boolean };
@@ -266,7 +267,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                                 onMouseLeave={() => setHoveredId(null)}
                                 onFocus={() => setHoveredId(conversation.id)}
                                 onBlur={() => setHoveredId(null)}
-                                onClick={onClickBlock(() => onOpenConversation(conversation.messages))}
+                                onClick={onClickBlock(() => onOpenConversation(conversation.messages, "timeline" in conversation ? conversation.timeline as TimelineEntry[] | undefined : undefined))}
                                 title={conversation.summary}
                                 {...props}
                                 style={{ ...props.style, ["--strength" as string]: t.toFixed(3) }}

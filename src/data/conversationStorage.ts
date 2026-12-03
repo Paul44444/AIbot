@@ -5,6 +5,7 @@ import {
     type ChatMessage,
     type ExampleConversation,
 } from "./exampleConversations";
+import type { TimelineEntry } from "../components/Timeline";
 
 const STORAGE_KEY = "topicGraphConversations";
 
@@ -12,6 +13,8 @@ export type StoredConversation = ExampleConversation & {
     createdAt: number;
     updatedAt: number;
     aiTitleGenerated?: boolean;
+    /** When each request was asked and answered (the time bar beside the transcript). */
+    timeline?: TimelineEntry[];
 };
 
 const metadataRequests = new Set<string>();
@@ -47,7 +50,8 @@ export function loadAllConversations(): ExampleConversation[] {
 
 export function upsertConversationNode(
     id: string,
-    messages: ChatMessage[]
+    messages: ChatMessage[],
+    timeline?: TimelineEntry[],
 ) {
     if (messages.length === 0) return;
 
@@ -66,6 +70,9 @@ export function upsertConversationNode(
         createdAt: oldNode?.createdAt ?? Date.now(),
         updatedAt: Date.now(),
         aiTitleGenerated: oldNode?.aiTitleGenerated ?? false,
+        timeline: timeline?.length
+            ? timeline.map((entry) => ({ ...entry, text: entry.text.slice(0, 200) }))
+            : oldNode?.timeline,
     };
 
     const next = [
