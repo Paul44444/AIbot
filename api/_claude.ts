@@ -123,6 +123,17 @@ export async function streamClaude(
                 }
             }
             const message = await stream.finalMessage();
+            // Token counts of this round, so the page can keep a running tally of what Claude costs.
+            const usage = message.usage;
+            send(res, {
+                type: "usage",
+                model: message.model,
+                input: usage.input_tokens,
+                output: usage.output_tokens,
+                cacheRead: usage.cache_read_input_tokens ?? 0,
+                cacheWrite: usage.cache_creation_input_tokens ?? 0,
+                searches: usage.server_tool_use?.web_search_requests ?? 0,
+            });
             for (const block of message.content) {
                 if (block.type === "tool_use") {
                     send(res, { type: "call", name: block.name, callId: block.id, arguments: JSON.stringify(block.input) });

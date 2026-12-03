@@ -2,6 +2,7 @@ import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
 import { calendarContext } from "./calendar";
 import { memoryContext, remember } from "./memory";
+import { recordUsage, type UsageEvent } from "./claudeUsage";
 import { COMPUTER_OFFLINE_NOTE, COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
 import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
@@ -118,7 +119,13 @@ async function* brainEvents(response: Response): AsyncGenerator<BrainEvent> {
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
-        for (const line of lines) if (line.trim()) yield JSON.parse(line) as BrainEvent;
+        for (const line of lines) {
+            if (!line.trim()) continue;
+            const event = JSON.parse(line) as BrainEvent;
+            // Claude's token counts go into the running cost tally (see UsagePanel).
+            if (event.type === "usage") recordUsage(event as unknown as UsageEvent);
+            else yield event;
+        }
     }
 }
 

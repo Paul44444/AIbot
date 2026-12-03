@@ -44,6 +44,7 @@ import {
 import { GroupConversation, warmUpBrain, type BrainActivity, type ComputerCall, type DiagramRequest, type RaisedHand } from "../utils/groupConversation";
 import { computerContext, describeComputerCall, needsApproval, runBridgeTool, toolNameForBridge, type ToolResult } from "../utils/computerBridge";
 import { ApprovalDialog, ComputerPanel, useComputerBridge, type ApprovalAnswer } from "./ComputerPanel";
+import UsagePanel, { UsageButton } from "./UsagePanel";
 import Timeline, { archivedTimeline, type TimelineEntry } from "./Timeline";
 import type { DiagramSpec } from "../types/diagram";
 import type { DiagramState, SketchEntry, SketchLibrary } from "./DiagramPanel";
@@ -1423,6 +1424,9 @@ export default function Chat({
 
     // The user's computer, through the bridge program (see ComputerPanel).
     const computer = useComputerBridge();
+    // The Claude cost panel (top left, next to the computer).
+    const [usageOpen, setUsageOpen] = useState(false);
+    const closeUsage = useCallback(() => setUsageOpen(false), []);
     const [computerOpen, setComputerOpen] = useState(false);
     const computerNote = computer.state.status === "connected" ? computerContext(computer.state.info) : null;
     const computerNoteRef = useRef(computerNote);
@@ -2180,6 +2184,8 @@ ${topicGuidance}
                 {computer.state.status === "connected" && <span className="computerDot" />}
             </button>
             {computerOpen && <ComputerPanel bridge={computer} onClose={() => setComputerOpen(false)} />}
+            <UsageButton open={usageOpen} onToggle={() => { setUsageOpen((open) => !open); setComputerOpen(false); }} />
+            {usageOpen && <UsagePanel onClose={closeUsage} />}
             {approvals[0] && <ApprovalDialog call={approvals[0].call} summary={approvals[0].summary} onAnswer={answerApproval} />}
 
             <button

@@ -1,0 +1,109 @@
+/* The Claude usage button (top left) and its panel. */
+
+.usageButton {
+    position: fixed;
+    top: 20px;
+    left: 124px;
+    z-index: 10000;
+    height: 40px;
+    min-width: 42px;
+    padding: 0 11px;
+    border: none;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: white;
+    background: rgba(32, 39, 58, 0.9);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.usageButton:hover, .usageButton[aria-expanded="true"] { background: rgba(52, 62, 92, 0.95); }
+
+.usagePanel {
+    position: fixed;
+    top: 72px;
+    left: 20px;
+    z-index: 10005;
+    width: min(360px, calc(100vw - 40px));
+    max-height: calc(100dvh - 100px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 14px 16px;
+    color: #eef2ff;
+    border: 1px solid rgba(160, 190, 235, 0.3);
+    border-radius: 14px;
+    background: rgba(17, 23, 39, 0.97);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+.usageHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.usageHead h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.05rem; }
+.usageIcon {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    color: #c9d1ea;
+    background: transparent;
+    cursor: pointer;
+    vertical-align: middle;
+}
+.usageIcon:hover { background: rgba(255, 255, 255, 0.08); }
+.usageSection { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.usageSection:first-of-type { border-top: 0; }
+.usageSection h3 { margin: 0 0 6px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06em; color: #9fc6ff; }
+.usageSection h3 small { margin-left: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; color: rgba(255, 255, 255, 0.5); }
+.usageBig { margin: 0; font-size: 1.9rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.usageMeta { margin: 2px 0 6px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.65); }
+.usageNote { margin: 8px 0 0; font-size: 0.72rem; color: rgba(255, 255, 255, 0.5); }
+.usageError { margin: 6px 0; font-size: 0.8rem; color: #ff9b8a; }
+.usageModels { list-style: none; margin: 8px 0 0; padding: 0; font-size: 0.82rem; }
+.usageModels li { display: flex; justify-content: space-between; padding: 2px 0; color: rgba(255, 255, 255, 0.8); }
+.usageModels li span:last-child { font-variant-numeric: tabular-nums; }
+.usageFacts { display: grid; gap: 2px; margin: 6px 0; font-size: 0.82rem; }
+.usageFacts div { display: flex; justify-content: space-between; }
+.usageFacts dt { color: rgba(255, 255, 255, 0.65); }
+.usageFacts dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.usageBars { display: flex; align-items: flex-end; gap: 3px; height: 56px; margin-top: 10px; }
+.usageBar { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.usageBar span { width: 100%; border-radius: 3px 3px 0 0; background: #d98a6c; }
+.usageBar.isLive span { background: #5a97ff; }
+.usageSetup { font-size: 0.8rem; color: rgba(255, 255, 255, 0.8); }
+.usageSetup p { margin: 4px 0; }
+.usageSetup ol { margin: 4px 0; padding-left: 18px; }
+.usageSetup li { margin: 3px 0; }
+.usageSetup code { font-size: 0.75rem; color: #ffd9c9; }
+.usageForm { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.usageForm input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    color: white;
+    background: rgba(255, 255, 255, 0.06);
+}
+.usageForm button {
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 8px;
+    color: white;
+    background: #3f6fd1;
+    cursor: pointer;
+}
+.usageMeter { height: 8px; margin: 8px 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.usageMeter span { display: block; height: 100%; background: #58d68d; }
+.usageMeter span.isLow { background: #f5b642; }
+.usageMeter span.isOver { background: #ff6b5a; }
+
+@media (max-width: 700px) {
+    .usageButton { top: 10px; left: 108px; padding: 0; width: 40px; justify-content: center; }
+    .usageButtonAmount { display: none; }
+    .usagePanel { top: 60px; left: 10px; width: calc(100vw - 20px); }
+}
