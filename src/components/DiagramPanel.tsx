@@ -252,7 +252,8 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
     /** Keeps the user's edited version of the sketch. */
     onSave?: (spec: DiagramSpec) => void;
     /** Hands the (edited) sketch to the group, with what the user wants changed. */
-    onShare?: (spec: DiagramSpec, note: string) => void;
+    /** changed: the user changed it just now (not yet saved). */
+    onShare?: (spec: DiagramSpec, note: string, changed: boolean) => void;
     /** Who gets the sketch when shared. */
     shareTarget?: string;
 }) {
@@ -535,12 +536,13 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
     const share = () => {
         const spec = draftRef.current ?? diagram.spec;
         if (!spec || !onShare) return;
+        const changed = !!draftRef.current && dirty;
         if (draftRef.current) {
             setDraft(null);
             setSelection(null);
             setDirty(false);
         }
-        onShare(spec, note.trim());
+        onShare(spec, note.trim(), changed);
         setSharing(false);
         setNote("");
     };

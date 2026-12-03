@@ -1929,11 +1929,17 @@ ${topicGuidance}
     };
 
     /** Gives the user's version to the character they are talking to, with what should change. */
-    const shareSketch = (spec: DiagramSpec, note: string) => {
-        saveSketch(spec);
-        const shown = note || "Here is my version of the sketch.";
-        const text = `${shown}\n\n[I edited the whiteboard sketch; this is my version, now on the whiteboard:\n${describeSpec(spec)}\n`
-            + "To change it, use draw_diagram with revise true: it starts from my version and keeps my layout.]";
+    const shareSketch = (spec: DiagramSpec, note: string, changed: boolean) => {
+        // An unchanged sketch is only pointed at; a changed one is kept as the user's version first.
+        const mine = changed || diagram?.artistName === "You";
+        if (changed) saveSketch(spec);
+        else latestSketchRef.current = spec;
+        const shown = note || (mine ? "Here is my version of the sketch." : "Let's look at this sketch.");
+        const text = mine
+            ? `${shown}\n\n[I edited the whiteboard sketch; this is my version, now on the whiteboard:\n${describeSpec(spec)}\n`
+                + "To change it, use draw_diagram with revise true: it starts from my version and keeps my layout.]"
+            : `${shown}\n\n[I mean this sketch by ${diagram?.artistName ?? "the group"}, now on the whiteboard:\n${describeSpec(spec)}\n`
+                + "To change it, use draw_diagram with revise true: it starts from this sketch and keeps its layout.]";
         void ensureGroup().sendText(text, shown).catch((error: unknown) => console.error("Could not share the sketch:", error));
     };
 
