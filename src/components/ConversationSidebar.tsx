@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FolderInput, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, Trash2, Upload, X } from "lucide-react";
+import { FolderInput, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, Trash2, Upload } from "lucide-react";
 import type { TimelineEntry } from "./Timeline";
 import { loadStoredConversations, type StoredConversation } from "../data/conversationStorage";
 import type { ChatMessage } from "../data/exampleConversations";
@@ -10,7 +10,6 @@ import {
     listArchive,
     loadArchiveMessages,
     searchArchive,
-    type ArchiveMessage,
     type ArchiveMeta,
     type ArchiveSource,
 } from "../data/claudeArchive";
@@ -74,58 +73,6 @@ function fromArchive(meta: ArchiveMeta): Entry {
     };
 }
 
-/** Plain text with ``` code blocks kept apart, the way Claude shows them. */
-function MessageText({ text }: { text: string }) {
-    const parts = text.split(/```[^\n]*\n?/);
-    return (
-        <>
-            {parts.map((part, index) => index % 2
-                ? <pre key={index} className="archiveCode"><code>{part.replace(/\n$/, "")}</code></pre>
-                : part.trim() && <p key={index} className="archiveText">{part.trim()}</p>)}
-        </>
-    );
-}
-
-const PAGE = 150;
-
-function Reader({ meta, onClose }: { meta: ArchiveMeta; onClose: () => void }) {
-    const [messages, setMessages] = useState<ArchiveMessage[] | null>(null);
-    const [shown, setShown] = useState(PAGE);
-    useEffect(() => {
-        let alive = true;
-        setMessages(null);
-        setShown(PAGE);
-        loadArchiveMessages(meta.id).then((loaded) => { if (alive) setMessages(loaded); }, () => { if (alive) setMessages([]); });
-        return () => { alive = false; };
-    }, [meta.id]);
-    const date = new Date(meta.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    return (
-        <section className="archiveReader" aria-label={meta.title}>
-            <header className="archiveReaderHead">
-                <div>
-                    <h2>{meta.title}</h2>
-                    <p>{SOURCE_LABEL[meta.source]}{meta.project ? ` · ${meta.project}` : ""} · {date} · {meta.messageCount} messages</p>
-                </div>
-                <button type="button" className="sidebarIcon" onClick={onClose} aria-label="Close conversation"><X size={18} /></button>
-            </header>
-            <div className="archiveMessages">
-                {!messages && <p className="sidebarHint">Loading…</p>}
-                {messages?.slice(0, shown).map((message, index) => (
-                    <article key={index} className={`archiveMessage ${message.role}`}>
-                        <span className="archiveRole">{message.role === "user" ? "You" : "Claude"}</span>
-                        <MessageText text={message.text} />
-                    </article>
-                ))}
-                {messages && messages.length > shown && (
-                    <button type="button" className="archiveMore" onClick={() => setShown((value) => value + PAGE)}>
-                        Show more ({messages.length - shown} left)
-                    </button>
-                )}
-            </div>
-        </section>
-    );
-}
-
 export default function ConversationSidebar({ onOpenConversation, onNewConversation }: {
     onOpenConversation: (messages: ChatMessage[], timeline?: TimelineEntry[]) => void;
     onNewConversation: () => void;
@@ -136,7 +83,8 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
     const [filter, setFilter] = useState<Filter>("all");
     const [query, setQuery] = useState("");
     const [contentHits, setContentHits] = useState<Set<string> | null>(null);
-    const [reading, setReading] = useState<ArchiveMeta | null>(null);
+    // The conversation last opened into the transcript, to highlight it in the list.
+    const [activeId, setActiveId] = useState<string | null>(null);
     const [status, setStatus] = useState<ReactNode>(null);
     const [busy, setBusy] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -144,7 +92,6 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
 
     const toggle = (next: boolean) => {
         setOpen(next);
-        if (!next) setReading(null);
         try {
             localStorage.setItem(OPEN_KEY, String(next));
         } catch {
@@ -184,8 +131,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
         if (!open) return;
         const onKey = (event: KeyboardEvent) => {
             if (event.key !== "Escape") return;
-            if (reading) setReading(null);
-            else toggle(false);
+            toggle(false);
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
@@ -218,12 +164,22 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
         if (entry.source === "here") {
             const conversation = website.find((candidate) => `here:${candidate.id}` === entry.id);
             if (!conversation) return;
-            setReading(null);
+            setActiveId(entry.id);
             onOpenConversation(conversation.messages, conversation.timeline);
             toggle(false);
             return;
         }
-        setReading(archive.find((meta) => meta.id === entry.id) ?? null);
+        // Imported Claude conversations open in the transcript panel like the website's own.
+        setActiveId(entry.id);
+        void loadArchiveMessages(entry.id).then((messages) => {
+            onOpenConversation(messages.map((message, index) => ({
+                id: `${entry.id}:${index}`,
+                role: message.role,
+                content: message.text,
+                speakerName: "Claude",
+            })));
+            toggle(false);
+        }, () => setStatus("Could not open this conversation."));
     };
 
     const runImport = async (files: FileList | null) => {
@@ -250,7 +206,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
 
     const removeImported = async () => {
         if (!window.confirm("Remove all imported Claude conversations from this browser? The website's own conversations stay.")) return;
-        setReading(null);
+        setActiveId(null);
         await clearArchive();
         setStatus("Imported conversations removed.");
     };
@@ -272,7 +228,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
                         <PanelLeftClose size={18} aria-hidden="true" />
                     </button>
                 </header>
-                <button type="button" className="sidebarNew" onClick={() => { setReading(null); onNewConversation(); toggle(false); }}>
+                <button type="button" className="sidebarNew" onClick={() => { setActiveId(null); onNewConversation(); toggle(false); }}>
                     <MessageSquarePlus size={17} aria-hidden="true" /> New conversation
                 </button>
                 <label className="sidebarSearch">
@@ -301,7 +257,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
                                 <button
                                     key={entry.id}
                                     type="button"
-                                    className={`sidebarItem ${reading?.id === entry.id ? "active" : ""}`}
+                                    className={`sidebarItem ${activeId === entry.id ? "active" : ""}`}
                                     onClick={() => openEntry(entry)}
                                     title={entry.title}
                                 >
@@ -344,7 +300,6 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
                     />
                 </footer>
             </aside>
-            {reading && <Reader meta={reading} onClose={() => setReading(null)} />}
         </>
     );
 }

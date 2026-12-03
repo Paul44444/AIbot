@@ -267,7 +267,7 @@ function ChatTranscript({
                 {messages.map((msg, index) => (
                     <div className={`transcriptMessage transcriptMessage-${msg.role}`} key={index} data-message-id={msg.id}>
                         <strong style={characterBySpeaker(msg.speaker) ? { color: characterBySpeaker(msg.speaker)!.color } : undefined}>
-                            {msg.role === "user" ? "You" : characterBySpeaker(msg.speaker)?.name ?? assistantName}:
+                            {msg.role === "user" ? "You" : characterBySpeaker(msg.speaker)?.name ?? msg.speakerName ?? assistantName}:
                         </strong>{" "}
                         {msg.diagram ? (
                             <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>

@@ -9,6 +9,8 @@ export interface Message {
     id?: string;
     /** Which group member said an assistant message. */
     speaker?: string;
+    /** Name shown for a speaker outside the group (Claude, in imported conversations). */
+    speakerName?: string;
     /** A whiteboard sketch, reopenable from the transcript. */
     diagram?: DiagramSpec;
 }

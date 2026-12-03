@@ -8,6 +8,8 @@ export type ChatMessage = {
     id?: string;
     /** Which group member said an assistant message. */
     speaker?: string;
+    /** Name shown for a speaker outside the group (Claude, in imported conversations). */
+    speakerName?: string;
     /** Whiteboard sketches are saved with the conversation they were drawn in. */
     diagram?: DiagramSpec;
 };
