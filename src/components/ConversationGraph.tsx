@@ -1,7 +1,34 @@
-import { useEffect, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Plus, RotateCcw, X } from "lucide-react";
 import type { ChatMessage } from "../data/exampleConversations";
 import { loadAllConversations } from "../data/conversationStorage";
+
+// Where the user has dragged the blocks, by conversation id ("new" is the New block).
+const LAYOUT_KEY = "conversationMapLayout";
+const NEW_ID = "new";
+const PAD = 34;
+const GAP = 24;
+const DRAG_THRESHOLD = 5;
+
+type Point = { x: number; y: number };
+type Layout = Record<string, Point>;
+
+function loadLayout(): Layout {
+    try {
+        return JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Layout;
+    } catch {
+        return {};
+    }
+}
+
+function saveLayout(layout: Layout) {
+    try {
+        if (Object.keys(layout).length) localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+        else localStorage.removeItem(LAYOUT_KEY);
+    } catch {
+        // Storage full or blocked: the arrangement just isn't kept.
+    }
+}
 
 function formatConversationDate(timestamp?: number) {
     if (!timestamp) return "Example conversation";
@@ -12,15 +39,56 @@ function formatConversationDate(timestamp?: number) {
     }).format(new Date(timestamp));
 }
 
+function conversationLength(messages: ChatMessage[]) {
+    return messages.reduce((sum, message) => sum + message.content.length, 0);
+}
+
+/** Blocks without a saved place go into the first free grid cells, left to right. */
+function placeBlocks(ids: string[], saved: Layout, width: number, size: { w: number; h: number }): Layout {
+    const columns = Math.max(1, Math.floor((width - 2 * PAD + GAP) / (size.w + GAP)));
+    const taken: Point[] = ids.filter((id) => saved[id]).map((id) => saved[id]);
+    const overlaps = (p: Point) => taken.some((t) =>
+        Math.abs(t.x - p.x) < size.w + GAP / 2 && Math.abs(t.y - p.y) < size.h + GAP / 2);
+    const result: Layout = {};
+    let slot = 0;
+
+    for (const id of ids) {
+        if (saved[id]) {
+            result[id] = saved[id];
+            continue;
+        }
+        let p: Point;
+        do {
+            p = {
+                x: PAD + (slot % columns) * (size.w + GAP),
+                y: PAD + Math.floor(slot / columns) * (size.h + GAP),
+            };
+            slot++;
+        } while (overlaps(p));
+        taken.push(p);
+        result[id] = p;
+    }
+    return result;
+}
+
 type ConversationGraphProps = {
     onClose: () => void;
     onNewConversation: () => void;
     onOpenConversation: (messages: ChatMessage[]) => void;
 };
 
+type Drag = { id: string; pointer: Point; start: Point; moved: boolean };
+
 export default function ConversationGraph({ onClose, onOpenConversation, onNewConversation }: ConversationGraphProps) {
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [conversations, setConversations] = useState(loadAllConversations);
+    const [saved, setSaved] = useState<Layout>(loadLayout);
+    const [width, setWidth] = useState(0);
+    const [narrow, setNarrow] = useState(() => window.matchMedia("(max-width: 700px)").matches);
+    const [draggingId, setDraggingId] = useState<string | null>(null);
+    const canvasRef = useRef<HTMLDivElement>(null);
+    const dragRef = useRef<Drag | null>(null);
+    const suppressClickRef = useRef(false);
 
     useEffect(() => {
         const refreshConversations = () => setConversations(loadAllConversations());
@@ -33,6 +101,121 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
         };
     }, []);
 
+    useLayoutEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const media = window.matchMedia("(max-width: 700px)");
+        const update = () => {
+            setWidth(canvas.clientWidth);
+            setNarrow(media.matches);
+        };
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(canvas);
+        return () => observer.disconnect();
+    }, []);
+
+    const size = narrow ? { w: 132, h: 120 } : { w: 160, h: 140 };
+    const ids = useMemo(() => [NEW_ID, ...conversations.map((c) => c.id)], [conversations]);
+    const positions = useMemo(
+        () => (width ? placeBlocks(ids, saved, width, size) : {}),
+        [ids, saved, width, size.w, size.h], // eslint-disable-line react-hooks/exhaustive-deps -- size is rebuilt each render
+    );
+
+    // Longer discussions stand out, short ones fade back (log scale, relative to the others).
+    const strength = useMemo(() => {
+        const lengths = conversations.map((c) => Math.log(1 + conversationLength(c.messages)));
+        const min = Math.min(...lengths);
+        const max = Math.max(...lengths);
+        const result: Record<string, number> = {};
+        conversations.forEach((c, i) => {
+            result[c.id] = max > min ? (lengths[i] - min) / (max - min) : 0.5;
+        });
+        return result;
+    }, [conversations]);
+
+    const extent = Object.values(positions).reduce(
+        (acc, p) => ({ w: Math.max(acc.w, p.x + size.w + PAD), h: Math.max(acc.h, p.y + size.h + PAD) }),
+        { w: 0, h: 0 },
+    );
+
+    const moveTo = (id: string, p: Point) => {
+        // The first move pins every block where it is, so the others don't shuffle around.
+        setSaved((prev) => ({ ...positions, ...prev, [id]: { x: Math.max(0, Math.round(p.x)), y: Math.max(0, Math.round(p.y)) } }));
+    };
+
+    const onPointerDown = (id: string) => (event: PointerEvent<HTMLButtonElement>) => {
+        if (event.button !== 0 || !positions[id]) return;
+        dragRef.current = { id, pointer: { x: event.clientX, y: event.clientY }, start: positions[id], moved: false };
+        suppressClickRef.current = false;
+    };
+
+    const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+        const drag = dragRef.current;
+        if (!drag) return;
+        const dx = event.clientX - drag.pointer.x;
+        const dy = event.clientY - drag.pointer.y;
+        if (!drag.moved) {
+            if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+            drag.moved = true;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDraggingId(drag.id);
+            setHoveredId(null);
+        }
+        moveTo(drag.id, { x: drag.start.x + dx, y: drag.start.y + dy });
+    };
+
+    const onPointerUp = () => {
+        const drag = dragRef.current;
+        dragRef.current = null;
+        if (!drag?.moved) return;
+        suppressClickRef.current = true;
+        setDraggingId(null);
+        setSaved((current) => {
+            saveLayout(current);
+            return current;
+        });
+    };
+
+    const onClickBlock = (action: () => void) => () => {
+        if (suppressClickRef.current) {
+            suppressClickRef.current = false;
+            return;
+        }
+        action();
+    };
+
+    // Alt + arrow keys move the focused block (Shift for bigger steps).
+    const onKeyDown = (id: string) => (event: KeyboardEvent<HTMLButtonElement>) => {
+        const step = event.shiftKey ? 64 : 16;
+        const delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+        if (!event.altKey || !delta || !positions[id]) return;
+        event.preventDefault();
+        const next = { ...positions, ...saved, [id]: { x: Math.max(0, positions[id].x + delta[0]), y: Math.max(0, positions[id].y + delta[1]) } };
+        setSaved(next);
+        saveLayout(next);
+    };
+
+    const resetLayout = () => {
+        setSaved({});
+        saveLayout({});
+    };
+
+    const blockProps = (id: string) => ({
+        onPointerDown: onPointerDown(id),
+        onPointerMove,
+        onPointerUp,
+        onPointerCancel: onPointerUp,
+        onKeyDown: onKeyDown(id),
+        style: {
+            left: positions[id]?.x ?? 0,
+            top: positions[id]?.y ?? 0,
+            width: size.w,
+            height: size.h,
+            visibility: positions[id] ? "visible" as const : "hidden" as const,
+        },
+    });
+
     const hoveredConversation = conversations.find(
         (conversation) => conversation.id === hoveredId
     );
@@ -43,45 +226,61 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                 <div>
                     <p className="topicGraphEyebrow">Conversation history</p>
                     <h2 id="conversation-graph-title">Your conversation map</h2>
-                    <p>Open a saved discussion or explore where your conversations have taken you.</p>
+                    <p>Open a saved discussion, or drag the blocks into your own arrangement. Longer discussions glow brighter.</p>
                 </div>
-                <button type="button" className="topicGraphClose" onClick={onClose} aria-label="Close conversation map">
-                    <X size={22} />
-                </button>
+                <div className="topicGraphActions">
+                    {Object.keys(saved).length > 0 && (
+                        <button type="button" className="topicGraphReset" onClick={resetLayout} title="Put all blocks back into the grid">
+                            <RotateCcw size={16} /> Tidy up
+                        </button>
+                    )}
+                    <button type="button" className="topicGraphClose" onClick={onClose} aria-label="Close conversation map">
+                        <X size={22} />
+                    </button>
+                </div>
             </header>
 
-            <div className="conversationGraphCanvas">
-                <button
-                    type="button"
-                    className="conversationGraphNode conversationGraphNew"
-                    onClick={onNewConversation}
-                    onMouseEnter={() => setHoveredId(null)}
-                    onFocus={() => setHoveredId(null)}
-                    aria-label="Start new conversation"
-                >
-                    <span className="conversationGraphIcon"><Plus size={28} aria-hidden="true" /></span>
-                    <span className="conversationGraphTitle">New</span>
-                </button>
-                {conversations.map((conversation) => (
+            <div className="conversationGraphCanvas" ref={canvasRef}>
+                <div className="conversationGraphSpace" style={{ width: extent.w, height: extent.h }}>
                     <button
-                        key={conversation.id}
                         type="button"
-                        className="conversationGraphNode"
-                        onMouseEnter={() => setHoveredId(conversation.id)}
-                        onMouseLeave={() => setHoveredId(null)}
-                        onFocus={() => setHoveredId(conversation.id)}
-                        onBlur={() => setHoveredId(null)}
-                        onClick={() => onOpenConversation(conversation.messages)}
-                        title={conversation.summary}
+                        className={`conversationGraphNode conversationGraphNew${draggingId === NEW_ID ? " isDragging" : ""}`}
+                        onClick={onClickBlock(onNewConversation)}
+                        onMouseEnter={() => setHoveredId(null)}
+                        onFocus={() => setHoveredId(null)}
+                        aria-label="Start new conversation"
+                        {...blockProps(NEW_ID)}
                     >
-                        <span className="conversationGraphIcon">{conversation.icon}</span>
-                        <span className="conversationGraphTitle">{conversation.title}</span>
+                        <span className="conversationGraphIcon"><Plus size={28} aria-hidden="true" /></span>
+                        <span className="conversationGraphTitle">New</span>
                     </button>
-                ))}
-
+                    {conversations.map((conversation) => {
+                        const props = blockProps(conversation.id);
+                        const t = strength[conversation.id] ?? 0.5;
+                        return (
+                            <button
+                                key={conversation.id}
+                                type="button"
+                                className={`conversationGraphNode${draggingId === conversation.id ? " isDragging" : ""}`}
+                                onMouseEnter={() => !draggingId && setHoveredId(conversation.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                                onFocus={() => setHoveredId(conversation.id)}
+                                onBlur={() => setHoveredId(null)}
+                                onClick={onClickBlock(() => onOpenConversation(conversation.messages))}
+                                title={conversation.summary}
+                                {...props}
+                                style={{ ...props.style, ["--strength" as string]: t.toFixed(3) }}
+                            >
+                                <span className="conversationGraphIcon">{conversation.icon}</span>
+                                <span className="conversationGraphTitle">{conversation.title}</span>
+                                <span className="conversationGraphCount">{conversation.messages.length} messages</span>
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
 
-            {hoveredConversation && (
+            {hoveredConversation && !draggingId && (
                 <aside className="conversationGraphPreview">
                     <div className="conversationGraphPreviewHeading">
                         <h3>{hoveredConversation.title}</h3>

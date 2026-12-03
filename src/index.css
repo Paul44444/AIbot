@@ -1682,39 +1682,59 @@ button:focus-visible {
     position: relative;
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    align-content: start;
-    gap: 24px;
-    padding: 34px 34px 250px;
-    box-sizing: border-box;
+    overflow: auto;
     background:
         linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
         linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
     background-size: 32px 32px;
+    background-attachment: local;
+}
+.conversationGraphSpace {
+    position: relative;
+    min-width: 100%;
+    padding-bottom: 250px;
 }
 .conversationGraphNode {
-    position: relative;
+    --strength: 0.5;
+    position: absolute;
     z-index: 1;
-    width: 100%;
-    min-height: 126px;
-    padding: 14px 10px;
+    box-sizing: border-box;
+    padding: 12px 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
+    justify-content: center;
+    gap: 6px;
+    overflow: hidden;
     color: #f7f8ff;
-    border: 1px solid rgba(255,255,255,0.09);
+    border: 1px solid rgba(112,178,255, calc(0.08 + 0.62 * var(--strength)));
     border-radius: 15px;
-    background: rgba(255,255,255,0.035);
-    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+    background: rgba(74,132,235, calc(0.03 + 0.4 * var(--strength)));
+    box-shadow: 0 0 calc(30px * var(--strength) * var(--strength)) rgba(97,168,255, calc(0.45 * var(--strength)));
+    opacity: calc(0.5 + 0.5 * var(--strength));
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease, opacity 160ms ease;
+}
+.conversationGraphNode.isDragging {
+    z-index: 5;
+    cursor: grabbing;
+    opacity: 1;
+    transform: scale(1.04);
+    transition: none;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+}
+.conversationGraphCount {
+    font-size: 0.68rem;
+    color: rgba(255,255,255,0.55);
 }
 .conversationGraphNode:hover,
 .conversationGraphNode:focus-visible {
+    opacity: 1;
     transform: translateY(-3px);
-    border-color: rgba(112,178,255,0.42);
-    background: rgba(74,132,220,0.09);
+    border-color: rgba(112,178,255, calc(0.42 + 0.4 * var(--strength)));
+    background: rgba(74,132,235, calc(0.09 + 0.4 * var(--strength)));
 }
 .conversationGraphNode:hover .conversationGraphIcon,
 .conversationGraphNode:focus-visible .conversationGraphIcon {
@@ -1723,8 +1743,9 @@ button:focus-visible {
     box-shadow: 0 0 24px rgba(97,168,255,0.5);
 }
 .conversationGraphIcon {
-    width: 58px;
-    height: 58px;
+    flex: 0 0 auto;
+    width: 50px;
+    height: 50px;
     display: grid;
     place-items: center;
     border: 1px solid rgba(255,255,255,0.2);
@@ -1734,6 +1755,8 @@ button:focus-visible {
     transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 .conversationGraphNew {
+    --strength: 1;
+    box-shadow: none;
     color: #eafff2;
     border-color: #48bd80;
     background: linear-gradient(145deg, #236f4b, #164d39);
@@ -1754,6 +1777,11 @@ button:focus-visible {
 }
 .conversationGraphTitle {
     max-width: 100%;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-weight: 500;
     font-size: 0.82rem;
     line-height: 1.25;
     text-align: center;
@@ -2062,13 +2090,8 @@ button:focus-visible {
         overflow-y: auto;
     }
 
-    .conversationGraphCanvas {
-        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-        gap: 14px;
-        padding: 20px 14px 220px;
-    }
-    .conversationGraphNode { min-height: 112px; padding: 12px 8px; }
-    .conversationGraphIcon { width: 50px; height: 50px; }
+    .conversationGraphNode { padding: 10px 8px; }
+    .conversationGraphIcon { width: 40px; height: 40px; font-size: 1.4rem; }
     .conversationGraphPreview {
         bottom: 74px;
         width: calc(100% - 20px);
