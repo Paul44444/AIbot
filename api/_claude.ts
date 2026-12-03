@@ -8,7 +8,7 @@ import type { VercelResponse } from "@vercel/node";
 
 export const CLAUDE_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
 
-type Item = { role?: string; content?: unknown; type?: string; name?: string; arguments?: string; output?: unknown };
+type Item = { role?: string; content?: unknown; type?: string; name?: string; call_id?: string; arguments?: string; output?: unknown };
 type FunctionTool = { type: string; name?: string; description?: string; parameters?: Record<string, unknown> };
 
 let client: Anthropic | null = null;
@@ -18,6 +18,7 @@ function send(res: VercelResponse, event: object) {
 }
 
 function describeCall(item: Item) {
+    if (item.name !== "draw_diagram") return `[You called ${item.name} with ${(item.arguments ?? "{}").slice(0, 2000)}]`;
     try {
         const args = JSON.parse(item.arguments ?? "{}") as { request?: string };
         return `[You drew a sketch on the whiteboard: ${args.request ?? item.name}]`;
@@ -39,7 +40,11 @@ function toClaude(instructions: string, input: Item[]) {
         else if ((item.role === "user" || item.role === "assistant") && typeof item.content === "string") {
             messages.push({ role: item.role, content: item.content });
         } else if (item.type === "function_call") messages.push({ role: "assistant", content: describeCall(item) });
-        else if (item.type === "function_call_output") messages.push({ role: "user", content: `[Whiteboard: ${String(item.output)}]` });
+        else if (item.type === "function_call_output") {
+            const call = input.find((candidate) => candidate.type === "function_call" && candidate.call_id === item.call_id);
+            const label = !call || call.name === "draw_diagram" ? "Whiteboard" : `Result of ${call.name}`;
+            messages.push({ role: "user", content: `[${label}: ${String(item.output)}]` });
+        }
     }
     if (messages[0]?.role !== "user") messages.unshift({ role: "user", content: "[The conversation starts.]" });
     // A last assistant message would be taken as the start of the reply, which these models refuse.

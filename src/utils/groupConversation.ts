@@ -2,6 +2,7 @@ import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
 import { calendarContext } from "./calendar";
 import { memoryContext, remember } from "./memory";
+import { COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
 import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
     CHARACTERS,
@@ -19,6 +20,9 @@ import {
 type Session = Awaited<ReturnType<typeof startRealtimeVoiceSession>>;
 
 export type RaisedHand = { id: CharacterId; teaser: string };
+
+/** A character wants to use the user's computer; answer with finishComputerCall. */
+export type ComputerCall = { id: CharacterId; callId: string; name: string; args: Record<string, unknown> };
 
 export type DiagramRequest = {
     id: CharacterId;
@@ -43,6 +47,8 @@ export type GroupCallbacks = {
     onConnectionError: (id: CharacterId, error: unknown) => void;
     /** A character wants to sketch; answer with finishDiagram once it is drawn. */
     onDiagramRequest: (request: DiagramRequest) => void;
+    /** A character uses the user's computer (only offered while the bridge is connected). */
+    onComputerCall?: (call: ComputerCall) => void;
     /** What a character is doing before their answer starts (null once it does), so a long wait is not a blank one. */
     onActivity?: (id: CharacterId, activity: BrainActivity | null) => void;
 };
@@ -233,6 +239,10 @@ export class GroupConversation {
     private streamed = new Map<CharacterId, { unspoken: string; pieces: number }>();
     /** How the patients behave (answer length, temperament), set by the student. */
     private patientStyle: PatientStyle = DEFAULT_PATIENT_STYLE;
+    /** Set while the user's computer is connected: what the characters are told about it. */
+    private computerNote: string | null = null;
+    /** Computer calls of one reply still running, per character; the reply continues when all are back. */
+    private pendingComputerCalls = new Map<CharacterId, number>();
     /** Text models the user chose for characters (null: the realtime model answers itself). */
     private brainModels = new Map<CharacterId, string | null>();
     /** ISO 639-1 code the user's speech is transcribed in; null lets the transcriber guess. */
@@ -334,6 +344,35 @@ export class GroupConversation {
     }
 
     /** Changes how the patients behave; it applies from their next answer on. */
+    /** Connects or disconnects the user's computer: the characters get its tools and a note about it. */
+    setComputer(note: string | null) {
+        if (note === this.computerNote) return;
+        this.computerNote = note;
+        if (this.patients) return;
+        for (const [id, session] of this.ready) this.sendInstructions(id, session);
+    }
+
+    private functionTools() {
+        if (this.patients) return [];
+        return this.computerNote ? [DRAW_DIAGRAM_TOOL, ...COMPUTER_TOOLS] : [DRAW_DIAGRAM_TOOL];
+    }
+
+    /** Hands a computer call's result back; once the reply's calls are all back, the character continues. */
+    finishComputerCall(id: CharacterId, callId: string, result: object) {
+        const output = JSON.stringify(result);
+        const left = Math.max(0, (this.pendingComputerCalls.get(id) ?? 1) - 1);
+        this.pendingComputerCalls.set(id, left);
+        if (this.hasBrain(id)) {
+            this.toolItems.get(id)?.push({ at: this.lines.length, item: { type: "function_call_output", call_id: callId, output } });
+            if (left === 0) void this.think(id);
+            return;
+        }
+        const session = this.ready.get(id);
+        if (!session || session.dc.readyState !== "open") return;
+        session.dc.send(JSON.stringify({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } }));
+        if (left === 0) session.dc.send(JSON.stringify({ type: "response.create", response: { output_modalities: this.outputs(id) } }));
+    }
+
     setPatientStyle(style: PatientStyle) {
         this.patientStyle = style;
         if (!this.patients) return;
@@ -613,7 +652,7 @@ export class GroupConversation {
                     },
                     output: { speed: this.speed },
                 },
-                tools: this.patients ? [] : [DRAW_DIAGRAM_TOOL],
+                tools: this.functionTools(),
                 tool_choice: "auto",
             },
         }));
@@ -646,7 +685,8 @@ export class GroupConversation {
     /** The user's settings plus what the group remembers from earlier conversations and the user's calendar. */
     private settingsWithMemory() {
         const mode = this.mode === "professional" ? `\n\n${PROFESSIONAL_RULES}` : "";
-        return `${this.settings}\n\n${memoryContext()}\n\n${calendarContext()}${mode}`;
+        const computer = this.computerNote && !this.patients ? `\n\n${this.computerNote}` : "";
+        return `${this.settings}\n\n${memoryContext()}\n\n${calendarContext()}${mode}${computer}`;
     }
 
     private recordUserLine(text: string, to: CharacterId, heardBy: CharacterId) {
@@ -732,6 +772,23 @@ export class GroupConversation {
     }
 
     private handleFunctionCall(id: CharacterId, call: { name: string; callId: string; arguments: string }) {
+        if (isComputerTool(call.name) && !(this.computerNote && this.callbacks.onComputerCall)) {
+            this.pendingComputerCalls.set(id, (this.pendingComputerCalls.get(id) ?? 0) + 1);
+            this.finishComputerCall(id, call.callId, { ok: false, error: "The user's computer is not connected any more." });
+            return;
+        }
+        if (isComputerTool(call.name)) {
+            let args: Record<string, unknown> = {};
+            try {
+                args = JSON.parse(call.arguments);
+            } catch {
+                // The call then fails with a clear message from the bridge.
+            }
+            this.pendingComputerCalls.set(id, (this.pendingComputerCalls.get(id) ?? 0) + 1);
+            this.dismissHands();
+            this.callbacks.onComputerCall!({ id, callId: call.callId, name: call.name, args });
+            return;
+        }
         if (call.name !== DRAW_DIAGRAM_TOOL.name) return;
         let args: { request?: string; depth?: string } = {};
         try {
@@ -1104,7 +1161,7 @@ export class GroupConversation {
                 ? await Promise.race([forecast, new Promise<null>((resolve) => setTimeout(() => resolve(null), FORECAST_TIMEOUT))])
                 : null;
             signal.throwIfAborted();
-            const deep = request({ model, mode: this.mode, budget, tools: [DRAW_DIAGRAM_TOOL] }, deepController);
+            const deep = request({ model, mode: this.mode, budget, tools: this.functionTools() }, deepController);
             deep.catch(() => {});
             const sounds = this.soundsFor(id);
             // At work every answer gets the considered model, no quick reply.
@@ -1228,7 +1285,7 @@ export class GroupConversation {
             });
             const { hands } = await response.json() as { hands: RaisedHand[] };
             // Someone started talking meanwhile; the moment has passed.
-            if (run !== this.directorRun || this.signal.aborted || this.sketching || !hands.length) return;
+            if (run !== this.directorRun || this.signal.aborted || this.sketching || [...this.pendingComputerCalls.values()].some(Boolean) || !hands.length) return;
             if (this.speaking || this.voicing) this.pendingHands = hands;
             else this.showHands(hands);
         } catch (error) {

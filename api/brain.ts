@@ -17,7 +17,7 @@ import { CLAUDE_MODELS, streamClaude } from "./_claude.js";
 
 const MODELS = new Set(["gpt-6.1-sol", ...CLAUDE_MODELS]);
 const MAX_INSTRUCTIONS = 30_000;
-const MAX_INPUT_ITEMS = 120;
+const MAX_INPUT_ITEMS = 200;
 
 type Body = {
     model?: string;

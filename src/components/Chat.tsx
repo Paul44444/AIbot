@@ -7,7 +7,7 @@ import type { Message } from "../types/chat";
 import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, upsertConversationNode } from "../data/conversationStorage";
-import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown } from "lucide-react";
+import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
@@ -41,7 +41,9 @@ import {
     type SpeechPlaybackState,
 } from "../utils/speakText";
 
-import { GroupConversation, warmUpBrain, type BrainActivity, type DiagramRequest, type RaisedHand } from "../utils/groupConversation";
+import { GroupConversation, warmUpBrain, type BrainActivity, type ComputerCall, type DiagramRequest, type RaisedHand } from "../utils/groupConversation";
+import { computerContext, describeComputerCall, needsApproval, runBridgeTool, toolNameForBridge, type ToolResult } from "../utils/computerBridge";
+import { ApprovalDialog, ComputerPanel, useComputerBridge, type ApprovalAnswer } from "./ComputerPanel";
 import Timeline, { type TimelineEntry } from "./Timeline";
 import type { DiagramSpec } from "../types/diagram";
 import type { DiagramState, SketchEntry, SketchLibrary } from "./DiagramPanel";
@@ -1413,6 +1415,50 @@ export default function Chat({
         }
     };
 
+    // The user's computer, through the bridge program (see ComputerPanel).
+    const computer = useComputerBridge();
+    const [computerOpen, setComputerOpen] = useState(false);
+    const computerNote = computer.state.status === "connected" ? computerContext(computer.state.info) : null;
+    const computerNoteRef = useRef(computerNote);
+    // Read by the group's callbacks, which are made once per conversation.
+    const computerHomeRef = useRef<string | null>(null);
+    computerHomeRef.current = computer.state.status === "connected" ? computer.state.info.home : null;
+    useEffect(() => {
+        computerNoteRef.current = computerNote;
+        groupRef.current?.setComputer(computerNote);
+    }, [computerNote]);
+    const [approvals, setApprovals] = useState<{ call: ComputerCall; summary: string; resolve: (answer: ApprovalAnswer) => void }[]>([]);
+    // Kinds of action the user allowed for the rest of this visit.
+    const alwaysAllowedRef = useRef(new Set<string>());
+    const answerApproval = useCallback((answer: ApprovalAnswer) => {
+        setApprovals((queue) => {
+            queue[0]?.resolve(answer);
+            return queue.slice(1);
+        });
+    }, []);
+    const handleComputerCall = async (call: ComputerCall) => {
+        const signal = conversationAbortRef.current.signal;
+        const home = computerHomeRef.current;
+        const describe = describeComputerCall(call.name, call.args);
+        // The home folder reads as ~, as in a terminal.
+        const summary = home ? describe.split(home).join("~") : describe;
+        let result: ToolResult | null = null;
+        if (needsApproval(call.name) && !alwaysAllowedRef.current.has(call.name)) {
+            const answer = await new Promise<ApprovalAnswer>((resolve) => setApprovals((queue) => [...queue, { call, summary, resolve }]));
+            if (answer === "always") alwaysAllowedRef.current.add(call.name);
+            if (answer === "deny") result = { ok: false, error: "The user declined this." };
+        }
+        result ??= await runBridgeTool(toolNameForBridge(call.name), call.args);
+        if (signal.aborted) return;
+        setRealtimeMessages((prev) => [...prev, {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            speaker: call.id,
+            content: `🖥️ ${summary}${result.ok ? "" : ` (${result.error})`}`,
+        }]);
+        groupRef.current?.finishComputerCall(call.id, call.callId, result);
+    };
+
     const [youtubeOpen, setYoutubeOpen] = useState(false);
     const [calendarOpen, setCalendarOpen] = useState(false);
     const closeCalendar = useCallback(() => setCalendarOpen(false), []);
@@ -1512,6 +1558,7 @@ export default function Chat({
             onHands: setHands,
             onAddresseeChange: setAddressee,
             onDiagramRequest: (request) => { void drawDiagram(request); },
+            onComputerCall: (call) => { void handleComputerCall(call); },
             onConnectionError: (id, error) => {
                 updateOpenRequest((entry) => ({ ...entry, doneAt: Date.now() }));
                 console.error(`${CHARACTER_BY_ID[id].name} could not join:`, error);
@@ -1529,6 +1576,7 @@ export default function Chat({
         group.setPatientMode(patientModeRef.current);
         for (const character of CHARACTERS) group.setPatientCase(character.id, recordedCasesRef.current[character.id] ?? null);
         group.setPatientStyle(patientStyleRef.current);
+        group.setComputer(computerNoteRef.current);
         group.setBrainModel("smyth", smythModelRef.current === REALTIME_MODEL ? null : smythModelRef.current);
         group.updateSettings(settingsRef.current, speechRateRef.current, transcriptionLanguage(speechLanguageRef.current));
         if (videoRef.current) group.setVideoContext(videoContext(videoRef.current), videoPosition);
@@ -2106,6 +2154,20 @@ ${topicGuidance}
                 <PencilLine size={20} aria-hidden="true" />
                 {sketchCount > 0 && <span className="sketchesCount">{sketchCount}</span>}
             </button>
+
+            <button
+                className="computerButton"
+                type="button"
+                onClick={() => setComputerOpen((open) => !open)}
+                aria-expanded={computerOpen}
+                aria-label={computer.state.status === "connected" ? "Computer (connected)" : "Computer"}
+                data-tooltip="Computer"
+            >
+                <Monitor size={20} aria-hidden="true" />
+                {computer.state.status === "connected" && <span className="computerDot" />}
+            </button>
+            {computerOpen && <ComputerPanel bridge={computer} onClose={() => setComputerOpen(false)} />}
+            {approvals[0] && <ApprovalDialog call={approvals[0].call} summary={approvals[0].summary} onAnswer={answerApproval} />}
 
             <button
                 className="calendarButton"
