@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
 import { recall, searchHistory } from "../utils/historySearch";
-import { Mic, MicOff, Lock, Check, LoaderCircle, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
+import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
@@ -209,6 +209,12 @@ function ChatTranscript({
                             expanded,
                             onToggleExpanded,
                             activity,
+                            view,
+                            onToggleView,
+                            canBranch,
+                            branchFrom,
+                            onBranch,
+                            onCancelBranch,
                         }: {
     messages: Message[];
     loading: boolean;
@@ -218,6 +224,13 @@ function ChatTranscript({
     expanded: boolean;
     onToggleExpanded: () => void;
     activity: BrainActivity | null;
+    /** A plain list, or the conversation as a tree with branches. */
+    view: TranscriptView;
+    onToggleView: () => void;
+    canBranch: boolean;
+    branchFrom: string | null;
+    onBranch: (key: string) => void;
+    onCancelBranch: () => void;
 }) {
     const [wordInfo, setWordInfo] = useState<WordInfo | null>(null);
     const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -254,9 +267,42 @@ function ChatTranscript({
         });
     };
 
+    const speakerOf = (msg: Message) => ({
+        name: msg.role === "user" ? "You" : characterBySpeaker(msg.speaker)?.name ?? msg.speakerName ?? assistantName,
+        color: characterBySpeaker(msg.speaker)?.color,
+    });
+    const renderContent = (msg: Message) => msg.diagram ? (
+        <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>
+            {msg.content} <span>Open sketch</span>
+        </button>
+    ) : <LinkedText
+        text={msg.content}
+        onWord={showWordInfo}
+        onWordClick={msg.role === "assistant" ? (characterIndex) => {
+            void seekSpeechToTextPosition(msg.content, characterIndex).catch((error) => {
+                console.error("Could not seek speech:", error);
+            });
+        } : undefined}
+    />;
+    const byId = new Map(messages.filter((msg) => msg.id).map((msg) => [msg.id!, msg]));
+    const footer = <>
+        {loading && <div>Thinking...</div>}
+        {activity && <ActivityLine key={`${activity.id}-${activity.since}`} activity={activity} />}
+    </>;
+
     return (
         <>
-            <div className={`uiAnswer${expanded ? " isExpanded" : ""}`}>
+            <div className={`uiAnswer${expanded ? " isExpanded" : ""}${view === "tree" ? " isTree" : ""}`}>
+                <button
+                    type="button"
+                    className="transcriptViewToggle"
+                    onClick={onToggleView}
+                    aria-pressed={view === "tree"}
+                    aria-label={view === "tree" ? "Show as a list" : "Show as a tree with branches"}
+                    title={view === "tree" ? "Show as a list" : "Show as a tree: ask at any block and branch off"}
+                >
+                    {view === "tree" ? <List size={16} aria-hidden="true" /> : <GitBranch size={16} aria-hidden="true" />}
+                </button>
                 <button
                     type="button"
                     className="transcriptExpand"
@@ -267,29 +313,39 @@ function ChatTranscript({
                 >
                     {expanded ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
                 </button>
-                {messages.map((msg, index) => (
-                    <div className={`transcriptMessage transcriptMessage-${msg.role}`} key={index} data-message-id={msg.id}>
-                        <strong style={characterBySpeaker(msg.speaker) ? { color: characterBySpeaker(msg.speaker)!.color } : undefined}>
-                            {msg.role === "user" ? "You" : characterBySpeaker(msg.speaker)?.name ?? msg.speakerName ?? assistantName}:
-                        </strong>{" "}
-                        {msg.diagram ? (
-                            <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>
-                                {msg.content} <span>Open sketch</span>
-                            </button>
-                        ) : <LinkedText
-                            text={msg.content}
-                            onWord={showWordInfo}
-                            onWordClick={msg.role === "assistant" ? (characterIndex) => {
-                                void seekSpeechToTextPosition(msg.content, characterIndex).catch((error) => {
-                                    console.error("Could not seek speech:", error);
-                                });
-                            } : undefined}
-                        />}
-                    </div>
-                ))}
-
-                {loading && <div>Thinking...</div>}
-                {activity && <ActivityLine key={`${activity.id}-${activity.since}`} activity={activity} />}
+                {view === "tree" ? (
+                    <ConversationTree
+                        messages={messages}
+                        renderContent={renderContent}
+                        speakerOf={speakerOf}
+                        canBranch={canBranch}
+                        branchFrom={branchFrom}
+                        onBranch={onBranch}
+                        onCancelBranch={onCancelBranch}
+                        footer={footer}
+                    />
+                ) : (
+                    <>
+                        {messages.map((msg, index) => {
+                            const repliesTo = msg.parentId ? byId.get(msg.parentId) : undefined;
+                            return (
+                                <div className={`transcriptMessage transcriptMessage-${msg.role}`} key={index} data-message-id={msg.id}>
+                                    {repliesTo && (
+                                        <div className="transcriptReplyTo">
+                                            <CornerDownRight size={12} aria-hidden="true" />
+                                            <span>about {speakerOf(repliesTo).name}: “{firstWords(repliesTo.content, 8, 60).short}…”</span>
+                                        </div>
+                                    )}
+                                    <strong style={speakerOf(msg).color ? { color: speakerOf(msg).color } : undefined}>
+                                        {speakerOf(msg).name}:
+                                    </strong>{" "}
+                                    {renderContent(msg)}
+                                </div>
+                            );
+                        })}
+                        {footer}
+                    </>
+                )}
             </div>
 
             {lookupWord && (
@@ -1042,6 +1098,11 @@ function detectExpression(text: string) {
 }
 
 import type { ChatMessage } from "../data/exampleConversations";
+import ConversationTree from "./ConversationTree";
+import { firstWords } from "../utils/conversationTree";
+
+type TranscriptView = "list" | "tree";
+const TRANSCRIPT_VIEW_KEY = "transcriptView";
 
 export type ChatHandle = { startNewConversation: () => void };
 
@@ -1329,6 +1390,18 @@ export default function Chat({
         // Rebuilds the settings without (or again with) the sentence limit.
         updateRealtimeSession();
     };
+    // List or tree; remembered.
+    const [transcriptView, setTranscriptView] = useState<TranscriptView>(() =>
+        localStorage.getItem(TRANSCRIPT_VIEW_KEY) === "tree" ? "tree" : "list");
+    const toggleTranscriptView = () => setTranscriptView((view) => {
+        const next = view === "tree" ? "list" : "tree";
+        localStorage.setItem(TRANSCRIPT_VIEW_KEY, next);
+        return next;
+    });
+    /** The block the next question attaches to, when it isn't the latest one (a branch). */
+    const [branchFrom, setBranchFrom] = useState<string | null>(null);
+    const branchFromRef = useRef<string | null>(null);
+    branchFromRef.current = branchFrom;
     /** The sentence limit applies to casual conversation only. */
     const sentenceLimit = () => conversationModeRef.current === "professional" || patientModeRef.current ? 0 : sentenceCountRef.current;
     const changeSmythModel = (model: string) => {
@@ -1529,12 +1602,16 @@ export default function Chat({
                 // after a reply began; keep the user's line above that reply.
                 const streaming = new Set(replyIds.values());
                 const messageId = crypto.randomUUID();
+                // Asked at an earlier block: it hangs there, and what follows continues that branch.
+                const parentId = branchFromRef.current ?? undefined;
                 setRealtimeMessages((prev) => {
                     const next = [...prev];
                     const insertAt = next.findIndex((message) => message.id !== undefined && streaming.has(message.id));
-                    next.splice(insertAt === -1 ? next.length : insertAt, 0, { id: messageId, role: "user", content: text });
+                    next.splice(insertAt === -1 ? next.length : insertAt, 0, { id: messageId, role: "user", content: text, ...(parentId ? { parentId } : {}) });
                     return next;
                 });
+                branchFromRef.current = null;
+                setBranchFrom(null);
                 // A new request ends the wait for an earlier one that never got its answer.
                 const at = Date.now();
                 setTimeline((entries) => [
@@ -1904,6 +1981,27 @@ ${topicGuidance}
         latestSketchRef.current = entry.spec;
         setDiagram({ status: "ready", artistName: entry.artistName, artistColor: entry.artistColor, request: "", spec: entry.spec, key: entry.key });
     };
+    /** Moves where the next question attaches: an earlier block starts a branch there. */
+    const branchAt = (key: string) => {
+        const target = displayedMessages.find((message) => message.id === key);
+        if (!target) return;
+        if (key === displayedMessages.at(-1)?.id) {
+            cancelBranch();
+            return;
+        }
+        setBranchFrom(key);
+        const who = target.role === "user" ? "the user" : characterBySpeaker(target.speaker)?.name ?? "someone";
+        // Told at once, so a spoken question is understood too.
+        groupRef.current?.noteFocus(`[Conversation branch] The user went back to an earlier point of the conversation and `
+            + `continues from there; what was said after that point belongs to another thread. Their next words are about this, `
+            + `said by ${who}: "${target.content.slice(0, 700)}"`);
+    };
+    const cancelBranch = () => {
+        if (!branchFromRef.current) return;
+        setBranchFrom(null);
+        groupRef.current?.noteFocus("[Conversation branch] The user continues from the latest point of the conversation again.");
+    };
+
     /** Keeps the user's edited version: updates their own earlier version, or adds it next to the original. */
     const saveSketch = (spec: DiagramSpec) => {
         const key = diagram?.key;
@@ -2005,6 +2103,7 @@ ${topicGuidance}
         setGapWordsError(false);
         setMessages([]);
         setRealtimeMessages([]);
+        setBranchFrom(null);
         setInput("");
         conversationNodeIdRef.current = crypto.randomUUID();
         lastSavedMessageCountRef.current = 0;
@@ -2407,6 +2506,12 @@ ${topicGuidance}
                 expanded={transcriptExpanded}
                 onToggleExpanded={toggleTranscriptExpanded}
                 activity={brainActivity}
+                view={transcriptView}
+                onToggleView={toggleTranscriptView}
+                canBranch={!loadedMessages}
+                branchFrom={loadedMessages ? null : branchFrom}
+                onBranch={branchAt}
+                onCancelBranch={cancelBranch}
             />
 
             {(gapWordsLoading || gapWordsError || gapWords.length > 0) && (

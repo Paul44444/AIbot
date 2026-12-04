@@ -6,6 +6,8 @@ export type ChatMessage = {
     role: "user" | "assistant";
     content: string;
     id?: string;
+    /** Set when this message continues an earlier block instead of the one before it (a branch). */
+    parentId?: string;
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

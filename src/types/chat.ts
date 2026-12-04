@@ -7,6 +7,8 @@ export interface Message {
     content: string;
     /** Stable key for a reply that is still streaming. */
     id?: string;
+    /** Set when this message continues an earlier block instead of the one before it (a branch). */
+    parentId?: string;
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

@@ -257,6 +257,8 @@ export class GroupConversation {
     private pendingComputerCalls = new Map<CharacterId, number>();
     /** Waiting for a character's current voice response to end (a new one can't start before). */
     private afterResponse = new Map<CharacterId, (() => void)[]>();
+    /** Where the user moved in the conversation tree, at which line, for the text models. */
+    private focusNotes: { at: number; text: string }[] = [];
     /** Text models the user chose for characters (null: the realtime model answers itself). */
     private brainModels = new Map<CharacterId, string | null>();
     /** ISO 639-1 code the user's speech is transcribed in; null lets the transcriber guess. */
@@ -370,6 +372,13 @@ export class GroupConversation {
         if (this.patients) return [];
         const tools = this.callbacks.onHistoryCall ? [DRAW_DIAGRAM_TOOL, ...HISTORY_TOOLS] : [DRAW_DIAGRAM_TOOL];
         return this.computerNote ? [...tools, ...COMPUTER_TOOLS] : tools;
+    }
+
+    /** The user moved to another point of the conversation (a branch); everyone is told. */
+    noteFocus(text: string) {
+        if (this.patients) return;
+        this.focusNotes = [...this.focusNotes, { at: this.lines.length, text }].slice(-6);
+        for (const id of this.ready.keys()) this.inject(id, text);
     }
 
     /** Runs once the character's current turn is over: their text model's reply, or their voice response. */
@@ -1319,6 +1328,7 @@ export class GroupConversation {
         const start = Math.max(0, this.lines.length - BRAIN_HISTORY);
         for (let index = start; index <= this.lines.length; index++) {
             for (const { at, item } of tools) if (at === index && answered.has(item.call_id)) input.push(item);
+            for (const note of this.focusNotes) if (note.at === index) input.push({ role: "developer", content: note.text });
             const line = this.lines[index];
             if (!line) continue;
             input.push(line.speaker === name
