@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { startConversationSync } from "./data/conversationSync";
 import Chat, { type ChatHandle } from "./components/Chat";
 import TopicGraph from "./components/TopicGraph";
 import ConversationGraph from "./components/ConversationGraph";
@@ -14,6 +15,8 @@ function App() {
     const [showConversationGraph, setShowConversationGraph] = useState(false);
     const [selectedTopic, setSelectedTopic] = useState(FREE_CONVERSATION_TOPIC_ID);
     const [loadedMessages, setLoadedMessages] = useState<ChatMessage[] | null>(null);
+    // Conversations from every computer (see conversationSync).
+    useEffect(() => startConversationSync(), []);
     const [loadedTimeline, setLoadedTimeline] = useState<TimelineEntry[] | undefined>();
     /** Which saved conversation is open (none for imported Claude conversations). */
     const [loadedId, setLoadedId] = useState<string | undefined>();

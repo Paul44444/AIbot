@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FolderInput, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, Trash2, Upload } from "lucide-react";
 import type { TimelineEntry } from "./Timeline";
 import { loadStoredConversations, type StoredConversation } from "../data/conversationStorage";
+import { fetchConversation, remoteOnly, type RemoteMeta } from "../data/conversationSync";
 import type { ChatMessage } from "../data/exampleConversations";
 import {
     ARCHIVE_UPDATED_EVENT,
@@ -62,6 +63,18 @@ function fromWebsite(conversation: StoredConversation): Entry {
     };
 }
 
+/** A conversation from another computer, so far only on the server. */
+function fromRemote(meta: RemoteMeta): Entry {
+    return {
+        id: `remote:${meta.id}`,
+        source: "here",
+        title: meta.title,
+        subtitle: meta.summary,
+        updatedAt: meta.updatedAt,
+        searchText: `${meta.title} ${meta.summary} ${meta.preview.map((message) => message.content).join(" ")}`.toLowerCase(),
+    };
+}
+
 function fromArchive(meta: ArchiveMeta): Entry {
     return {
         id: meta.id,
@@ -79,6 +92,7 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
 }) {
     const [open, setOpen] = useState(readOpen);
     const [website, setWebsite] = useState<StoredConversation[]>([]);
+    const [remote, setRemote] = useState<RemoteMeta[]>([]);
     const [archive, setArchive] = useState<ArchiveMeta[]>([]);
     const [filter, setFilter] = useState<Filter>("all");
     const [query, setQuery] = useState("");
@@ -100,7 +114,10 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
     };
 
     useEffect(() => {
-        const refreshWebsite = () => setWebsite(loadStoredConversations());
+        const refreshWebsite = () => {
+            setWebsite(loadStoredConversations());
+            setRemote(remoteOnly());
+        };
         const refreshArchive = () => { void listArchive().then(setArchive); };
         refreshWebsite();
         refreshArchive();
@@ -137,8 +154,8 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
         return () => window.removeEventListener("keydown", onKey);
     });
 
-    const entries = useMemo(() => [...website.map(fromWebsite), ...archive.map(fromArchive)]
-        .sort((a, b) => b.updatedAt - a.updatedAt), [website, archive]);
+    const entries = useMemo(() => [...website.map(fromWebsite), ...remote.map(fromRemote), ...archive.map(fromArchive)]
+        .sort((a, b) => b.updatedAt - a.updatedAt), [website, remote, archive]);
     const counts = useMemo(() => {
         const result: Record<Filter, number> = { all: entries.length, here: 0, claude: 0, "claude-code": 0 };
         for (const entry of entries) result[entry.source]++;
@@ -161,6 +178,18 @@ export default function ConversationSidebar({ onOpenConversation, onNewConversat
     }, [visible]);
 
     const openEntry = (entry: Entry) => {
+        if (entry.id.startsWith("remote:")) {
+            setActiveId(entry.id);
+            void fetchConversation(entry.id.slice("remote:".length)).then((conversation) => {
+                if (!conversation) {
+                    setStatus("Could not fetch this conversation.");
+                    return;
+                }
+                onOpenConversation(conversation.messages, conversation.timeline, conversation.id);
+                toggle(false);
+            }, () => setStatus("Could not fetch this conversation."));
+            return;
+        }
         if (entry.source === "here") {
             const conversation = website.find((candidate) => `here:${candidate.id}` === entry.id);
             if (!conversation) return;

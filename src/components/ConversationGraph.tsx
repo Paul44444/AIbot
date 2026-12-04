@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { Plus, RotateCcw, Sun, X } from "lucide-react";
 import type { ChatMessage } from "../data/exampleConversations";
 import { loadAllConversations } from "../data/conversationStorage";
+import { fetchConversation, remoteOnly } from "../data/conversationSync";
+import SyncBadge from "./SyncBadge";
 import { ARCHIVE_UPDATED_EVENT, backfillTextLengths, listArchive, loadArchiveAsChat, type ArchiveMeta } from "../data/claudeArchive";
 import type { TimelineEntry } from "./Timeline";
 
@@ -114,6 +116,8 @@ type MapItem = {
     length: number;
     /** First messages for the hover preview (website conversations only). */
     preview?: ChatMessage[];
+    /** Only on the server so far (from another computer); fetched when opened. */
+    remote?: boolean;
     open: () => void;
 };
 
@@ -126,6 +130,8 @@ type Drag = { id: string; pointer: Point; start: Point; moved: boolean };
 export default function ConversationGraph({ onClose, onOpenConversation, onNewConversation }: ConversationGraphProps) {
     const [hoveredId, setHoveredId] = useState<string | null>(null);
     const [conversations, setConversations] = useState(loadAllConversations);
+    const [remote, setRemote] = useState(remoteOnly);
+    const [opening, setOpening] = useState<string | null>(null);
     const [archive, setArchive] = useState<ArchiveMeta[]>([]);
     const [filter, setFilter] = useState<SourceFilter>(() => {
         try {
@@ -146,7 +152,10 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
     const suppressClickRef = useRef(false);
 
     useEffect(() => {
-        const refreshConversations = () => setConversations(loadAllConversations());
+        const refreshConversations = () => {
+            setConversations(loadAllConversations());
+            setRemote(remoteOnly());
+        };
         window.addEventListener("conversation-history-updated", refreshConversations);
         window.addEventListener("storage", refreshConversations);
 
@@ -190,6 +199,25 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             preview: c.messages.slice(0, 3),
             open: () => onOpenConversation(c.messages, "timeline" in c ? c.timeline as TimelineEntry[] | undefined : undefined, c.id),
         })),
+        ...remote.map((meta): MapItem => ({
+            id: meta.id,
+            source: "here",
+            title: meta.title,
+            summary: meta.summary,
+            icon: meta.icon,
+            createdAt: meta.createdAt,
+            count: meta.count,
+            length: meta.textLength,
+            preview: meta.preview,
+            remote: true,
+            open: () => {
+                setOpening(meta.id);
+                void fetchConversation(meta.id)
+                    .then((conversation) => { if (conversation) onOpenConversation(conversation.messages, conversation.timeline, conversation.id); })
+                    .catch((error) => console.error("Could not fetch the conversation:", error))
+                    .finally(() => setOpening(null));
+            },
+        })),
         ...archive.map((meta): MapItem => ({
             id: meta.id,
             source: meta.source,
@@ -201,7 +229,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             length: meta.textLength ?? meta.messageCount * 400,
             open: () => { void loadArchiveAsChat(meta.id).then((messages) => onOpenConversation(messages)); },
         })),
-    ].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)), [conversations, archive, onOpenConversation]);
+    ].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)), [conversations, remote, archive, onOpenConversation]);
     const items = useMemo(
         () => allItems.filter((item) => filter === "all" || (filter === "here") === (item.source === "here")),
         [allItems, filter],
@@ -387,6 +415,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                     <p>Open a saved discussion, or drag the blocks into your own arrangement. Longer discussions glow brighter; right-click a block to set its brightness yourself.</p>
                 </div>
                 <div className="topicGraphActions">
+                    <SyncBadge />
                     {claudeCount > 0 && (
                         <div className="conversationGraphFilter" role="group" aria-label="Show conversations from">
                             {([["all", "All"], ["here", "This website"], ["claude", `Claude (${claudeCount})`]] as const).map(([value, label]) => (
@@ -429,7 +458,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
                             <button
                                 key={conversation.id}
                                 type="button"
-                                className={`conversationGraphNode${conversation.source !== "here" ? " isClaude" : ""}${draggingId === conversation.id ? " isDragging" : ""}`}
+                                className={`conversationGraphNode${conversation.source !== "here" ? " isClaude" : ""}${draggingId === conversation.id ? " isDragging" : ""}${opening === conversation.id ? " isOpening" : ""}`}
                                 onMouseEnter={() => !draggingId && setHoveredId(conversation.id)}
                                 onMouseLeave={() => setHoveredId(null)}
                                 onFocus={() => setHoveredId(conversation.id)}

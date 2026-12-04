@@ -1,0 +1,59 @@
+/* The sync state in the conversation map's header, with the sign-in for a new computer. */
+.syncBadge { position: relative; }
+.syncBadgeButton {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 10px;
+    color: white;
+    background: rgba(255, 255, 255, 0.08);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.syncBadgeButton.is-ok { border-color: rgba(120, 220, 160, 0.5); }
+.syncBadgeButton.is-needsPassword { border-color: rgba(255, 196, 120, 0.7); background: rgba(255, 196, 120, 0.15); }
+.syncBadgeButton.is-error { border-color: rgba(255, 120, 120, 0.7); }
+.syncBadgeForm {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 20;
+    width: 300px;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    color: white;
+    background: rgba(28, 31, 42, 0.97);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    font-size: 13px;
+}
+.syncBadgeForm p { margin: 0 0 8px; line-height: 1.4; }
+.syncBadgeForm code { font-size: 12px; }
+.syncBadgeError { color: #ff9c9c; }
+.syncBadgeForm div { display: flex; gap: 6px; }
+.syncBadgeForm input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    color: white;
+    background: rgba(255, 255, 255, 0.08);
+    font: inherit;
+}
+.syncBadgeForm button {
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    color: white;
+    background: #3f7be0;
+    font-weight: 700;
+    cursor: pointer;
+}
+.conversationGraphNode.isOpening { opacity: 0.6; cursor: progress; }
+@media (max-width: 700px) { .syncBadgeButton span { display: none; } }

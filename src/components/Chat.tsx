@@ -1665,9 +1665,9 @@ export default function Chat({
             onAddresseeChange: setAddressee,
             onDiagramRequest: (request) => { void drawDiagram(request); },
             onComputerCall: (call) => { void handleComputerCall(call); },
-            onHistoryCall: (call) => {
+            onHistoryCall: async (call) => {
                 if (call.name === "search_history") return searchHistory(call.args, conversationNodeIdRef.current);
-                const { result, sketch } = recall(call.args.id);
+                const { result, sketch } = await recall(call.args.id);
                 // A sketch found again goes back on the whiteboard, ready to be discussed or changed.
                 if (sketch) openSketchRef.current?.(toSketchRef.current!(sketch.message, `${sketch.conversationId}-${sketch.index}`));
                 return result;

@@ -19,7 +19,7 @@ export type UsageReport =
 
 let client: Anthropic | null = null;
 
-function samePassword(given: unknown, expected: string) {
+export function samePassword(given: unknown, expected: string) {
     if (typeof given !== "string") return false;
     // Compare hashes, so the length of the password doesn't leak either.
     const hash = (value: string) => createHash("sha256").update(value).digest();

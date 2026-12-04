@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { usageReport } from "./_usage.js";
+import { conversationSync } from "./_sync.js";
 import { CLAUDE_MODELS, streamClaude } from "./_claude.js";
 
 // Writes a character's reply with a stronger text model than the realtime one,
@@ -333,6 +334,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (task === "remember") return remember(req.body, res);
     if (task === "judge") return judge(req.body, res);
     if (task === "usage") return usageReport(req.body, res);
+    if (task === "sync") return conversationSync(req.body, res);
     const body = (req.body ?? {}) as Body;
     if (typeof body.instructions !== "string" || !Array.isArray(body.input)) {
         return res.status(400).send("Missing instructions/input");

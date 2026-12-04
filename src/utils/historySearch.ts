@@ -2,7 +2,8 @@
 // ("we talked about semiconductors once, can you find it?"). The search runs here in the
 // browser over the saved conversations; only the hits go to the character's model.
 
-import { loadStoredConversations, type StoredConversation } from "../data/conversationStorage";
+import type { StoredConversation } from "../data/conversationStorage";
+import { allConversationsForSearch } from "../data/conversationSync";
 import type { ChatMessage } from "../data/exampleConversations";
 import { characterBySpeaker } from "../data/characters";
 import { describeSpec } from "./describeSketch";
@@ -91,7 +92,9 @@ function count(folded: string, term: string, cap: number) {
     return hits;
 }
 
-export function searchHistory(args: { terms?: unknown; since?: unknown; until?: unknown }, currentId?: string) {
+export async function searchHistory(args: { terms?: unknown; since?: unknown; until?: unknown }, currentId?: string) {
+    // Also the conversations held on the server from other computers.
+    const conversations = await allConversationsForSearch();
     const terms = (Array.isArray(args.terms) ? args.terms : [])
         .filter((term): term is string => typeof term === "string")
         .map((term) => fold(term.trim()))
@@ -101,7 +104,7 @@ export function searchHistory(args: { terms?: unknown; since?: unknown; until?: 
     const since = date(args.since);
     const until = date(args.until);
 
-    const scored = loadStoredConversations()
+    const scored = conversations
         .filter((conversation) => {
             const date = day(conversation.updatedAt ?? conversation.createdAt);
             const started = day(conversation.createdAt);
@@ -139,7 +142,7 @@ export function searchHistory(args: { terms?: unknown; since?: unknown; until?: 
 
     return {
         today: day(Date.now()),
-        searched: loadStoredConversations().length,
+        searched: conversations.length,
         results: scored.map(({ conversation, sketches, matchingSketches, said }) => ({
             id: `c:${conversation.id}`,
             title: conversation.title,
@@ -156,9 +159,9 @@ export function searchHistory(args: { terms?: unknown; since?: unknown; until?: 
 
 const CONVERSATION_BUDGET = 9000;
 
-export function recall(id: unknown): { result: object; sketch?: RecalledSketch } {
+export async function recall(id: unknown): Promise<{ result: object; sketch?: RecalledSketch }> {
     if (typeof id !== "string") return { result: { ok: false, error: "Give the id from search_history." } };
-    const conversations = loadStoredConversations();
+    const conversations = await allConversationsForSearch();
     if (id.startsWith("s:")) {
         const [, conversationId, rawIndex] = id.split(":");
         const index = Number(rawIndex);

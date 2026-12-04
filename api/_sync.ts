@@ -1,0 +1,140 @@
+import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import type { VercelResponse } from "@vercel/node";
+import { samePassword } from "./_usage.js";
+
+// The website's conversations, kept on the server so every computer sees them all.
+// A private Vercel Blob store holds one file per conversation plus a small index
+// (title, date, length) that browsers load first; a conversation itself is fetched
+// only when it is opened or searched. The site is public, so everything here needs
+// the owner's password (USAGE_PASSWORD, the same one the usage panel asks for).
+
+type Message = { role?: string; content?: string; speaker?: string; speakerName?: string; diagram?: unknown };
+type Conversation = { id: string; title?: string; summary?: string; icon?: string; createdAt?: number; updatedAt?: number; messages?: Message[] };
+
+export type ConversationMeta = {
+    id: string;
+    title: string;
+    summary: string;
+    icon: string;
+    createdAt: number;
+    updatedAt: number;
+    count: number;
+    textLength: number;
+    sketches: number;
+    /** The first lines, for the map's preview. */
+    preview: { role: string; speaker?: string; speakerName?: string; content: string }[];
+};
+type Index = { version: 1; conversations: Record<string, ConversationMeta> };
+
+const INDEX = "index.json";
+const path = (id: string) => `conversations/${id}.json`;
+const ID = /^[\w-]{1,100}$/;
+const MAX_IDS = 40;
+
+async function read<T>(pathname: string): Promise<{ value: T; etag: string } | null> {
+    const result = await get(pathname, { access: "private", useCache: false });
+    if (!result?.stream) return null;
+    return { value: JSON.parse(await new Response(result.stream).text()) as T, etag: result.blob.etag };
+}
+
+function metaOf(conversation: Conversation): ConversationMeta {
+    const messages = conversation.messages ?? [];
+    return {
+        id: conversation.id,
+        title: String(conversation.title ?? "Conversation").slice(0, 200),
+        summary: String(conversation.summary ?? "").slice(0, 300),
+        icon: String(conversation.icon ?? "💬").slice(0, 8),
+        createdAt: Number(conversation.createdAt) || Date.now(),
+        updatedAt: Number(conversation.updatedAt) || Date.now(),
+        count: messages.length,
+        textLength: messages.reduce((sum, message) => sum + (message.content?.length ?? 0), 0),
+        sketches: messages.filter((message) => message.diagram).length,
+        preview: messages.slice(0, 3).map((message) => ({
+            role: String(message.role ?? "user"),
+            ...(message.speaker ? { speaker: message.speaker } : {}),
+            ...(message.speakerName ? { speakerName: message.speakerName } : {}),
+            content: String(message.content ?? "").slice(0, 240),
+        })),
+    };
+}
+
+/** Changes the index; two computers saving at once retry instead of overwriting each other. */
+async function updateIndex(change: (index: Index) => void) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+        const current = await read<Index>(INDEX);
+        const index: Index = current?.value ?? { version: 1, conversations: {} };
+        change(index);
+        try {
+            await put(INDEX, JSON.stringify(index), {
+                access: "private",
+                contentType: "application/json",
+                addRandomSuffix: false,
+                cacheControlMaxAge: 60,
+                ...(current ? { ifMatch: current.etag } : { allowOverwrite: false }),
+            });
+            return index;
+        } catch (error) {
+            const conflict = error instanceof BlobPreconditionFailedError || /already exists/i.test(String(error));
+            if (!conflict) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 80 + Math.random() * 200));
+        }
+    }
+    throw new Error("The index was busy; try again.");
+}
+
+export async function conversationSync(body: Record<string, unknown> | undefined, res: VercelResponse) {
+    res.setHeader("Cache-Control", "no-store");
+    const missing = [
+        ...(process.env.USAGE_PASSWORD ? [] : ["USAGE_PASSWORD"]),
+        ...(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID ? [] : ["a Blob store (BLOB_READ_WRITE_TOKEN)"]),
+    ];
+    if (missing.length) return res.status(200).json({ configured: false, missing });
+    if (!samePassword(body?.password, process.env.USAGE_PASSWORD!)) return res.status(401).json({ error: "Wrong password" });
+
+    try {
+        const op = body?.op;
+        if (op === "index") {
+            const index = await read<Index>(INDEX);
+            return res.status(200).json({ configured: true, conversations: Object.values(index?.value.conversations ?? {}) });
+        }
+        if (op === "get") {
+            const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, MAX_IDS);
+            const found = await Promise.all(ids.map((id) => read<Conversation>(path(id)).then((entry) => entry?.value ?? null).catch(() => null)));
+            return res.status(200).json({ configured: true, conversations: found.filter(Boolean) });
+        }
+        if (op === "put") {
+            const incoming = (Array.isArray(body?.conversations) ? body.conversations : [])
+                .filter((conversation): conversation is Conversation =>
+                    Boolean(conversation) && typeof (conversation as Conversation).id === "string" && ID.test((conversation as Conversation).id)
+                    && Array.isArray((conversation as Conversation).messages))
+                .slice(0, MAX_IDS);
+            const known = (await read<Index>(INDEX))?.value.conversations ?? {};
+            // Last change wins: an older copy (from a computer that was offline) doesn't replace a newer one.
+            const fresh = incoming.filter((conversation) => (Number(conversation.updatedAt) || 0) >= (known[conversation.id]?.updatedAt ?? 0));
+            await Promise.all(fresh.map((conversation) => put(path(conversation.id), JSON.stringify(conversation), {
+                access: "private",
+                contentType: "application/json",
+                addRandomSuffix: false,
+                allowOverwrite: true,
+                cacheControlMaxAge: 60,
+            })));
+            if (fresh.length) {
+                await updateIndex((index) => {
+                    for (const conversation of fresh) {
+                        const meta = metaOf(conversation);
+                        if (meta.updatedAt >= (index.conversations[meta.id]?.updatedAt ?? 0)) index.conversations[meta.id] = meta;
+                    }
+                });
+            }
+            return res.status(200).json({
+                configured: true,
+                saved: fresh.map((conversation) => conversation.id),
+                newerOnServer: incoming.filter((conversation) => !fresh.includes(conversation)).map((conversation) => conversation.id),
+            });
+        }
+        return res.status(400).json({ error: "Unknown sync operation" });
+    } catch (error) {
+        console.error("Conversation sync failed:", error);
+        return res.status(500).json({ error: "The conversation store did not answer. Try again in a moment." });
+    }
+}

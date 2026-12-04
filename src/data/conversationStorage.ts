@@ -89,6 +89,26 @@ export function upsertConversationNode(
     }
 }
 
+/**
+ * Keeps conversations fetched from the server (another computer's), replacing older local
+ * copies. Their own dates stay, so they don't count as changed here. False if storage is full.
+ */
+export function saveFetchedConversations(conversations: StoredConversation[]) {
+    if (!conversations.length) return true;
+    const byId = new Map(loadStoredConversations().map((node) => [node.id, node]));
+    for (const conversation of conversations) {
+        const local = byId.get(conversation.id);
+        if (!local || (conversation.updatedAt ?? 0) >= (local.updatedAt ?? 0)) byId.set(conversation.id, conversation);
+    }
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...byId.values()]));
+    } catch {
+        return false;
+    }
+    window.dispatchEvent(new Event("conversation-history-updated"));
+    return true;
+}
+
 /** Changes the messages of a saved conversation (for example to keep an edited sketch). */
 export function updateStoredMessages(id: string, update: (messages: ChatMessage[]) => ChatMessage[]) {
     const existing = loadStoredConversations();

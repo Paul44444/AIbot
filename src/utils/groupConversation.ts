@@ -54,7 +54,7 @@ export type GroupCallbacks = {
     /** A character uses the user's computer (only offered while the bridge is connected). */
     onComputerCall?: (call: ComputerCall) => void;
     /** A character searches or opens the user's past conversations and sketches; returns what they get back. */
-    onHistoryCall?: (call: ComputerCall) => object;
+    onHistoryCall?: (call: ComputerCall) => object | Promise<object>;
     /** What a character is doing before their answer starts (null once it does), so a long wait is not a blank one. */
     onActivity?: (id: CharacterId, activity: BrainActivity | null) => void;
 };
@@ -847,14 +847,11 @@ export class GroupConversation {
             }
             this.pendingComputerCalls.set(id, (this.pendingComputerCalls.get(id) ?? 0) + 1);
             this.dismissHands();
-            let result: object;
-            try {
-                result = this.callbacks.onHistoryCall?.({ id, callId: call.callId, name: call.name, args }) ?? { ok: false, error: "Not available." };
-            } catch (error) {
-                result = { ok: false, error: String(error) };
-            }
+            const lookup = Promise.resolve()
+                .then(() => this.callbacks.onHistoryCall?.({ id, callId: call.callId, name: call.name, args }) ?? { ok: false, error: "Not available." })
+                .catch((error: unknown) => ({ ok: false, error: String(error) }));
             // Handed back once the turn that made the call is over, so its words aren't cut off.
-            this.whenTurnEnds(id, () => this.finishComputerCall(id, call.callId, result));
+            this.whenTurnEnds(id, () => void lookup.then((result) => this.finishComputerCall(id, call.callId, result)));
             return;
         }
         if (call.name !== DRAW_DIAGRAM_TOOL.name) return;
