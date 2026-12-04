@@ -134,3 +134,29 @@
     color: rgba(255, 216, 166, 0.85);
     white-space: normal;
 }
+
+/* The time bar and the word helper sit right of the panel, whichever width it has. */
+@media (min-width: 741px) {
+    body:has(.uiAnswer.isTree:not(.isExpanded)) .timeline { left: calc(20px + min(720px, 100vw - 40px) + 36px + 10px); }
+    body:has(.timeline) .wordInfoBox { left: calc(20px + min(380px, 100vw - 40px) + 36px + 10px + 72px + 10px); }
+    body:has(.uiAnswer.isTree:not(.isExpanded)) .wordInfoBox { left: calc(20px + min(720px, 100vw - 40px) + 36px + 10px + 72px + 10px); }
+    body:has(.uiAnswer.isTree:not(.isExpanded)):not(:has(.timeline)) .wordInfoBox { left: calc(20px + min(720px, 100vw - 40px) + 36px + 10px); }
+    /* On the wide panel the helper goes to the top right corner. */
+    body:has(.uiAnswer.isExpanded) .wordInfoBox { left: auto; right: 24px; top: 112px; z-index: 31; }
+}
+
+/* Hovering "Ask here": where the branch would appear. */
+.convTreeGhost {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 54px;
+    color: #ffd8a6;
+    border: 2px dashed rgba(255, 196, 120, 0.75);
+    background: rgba(255, 196, 120, 0.08);
+    font-size: 13px;
+    pointer-events: none;
+    animation: convTreeGhostIn 140ms ease-out;
+}
+@keyframes convTreeGhostIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+.convTreeEdge.isGhost { stroke: rgba(255, 196, 120, 0.9); }

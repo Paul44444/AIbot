@@ -9,6 +9,7 @@ import "./ConversationTree.css";
 
 const NODE_WIDTH = 300;
 const LAYOUT = { width: NODE_WIDTH, gapX: 44, gapY: 14, drop: 26 };
+const GHOST = "__branchPreview";
 
 export default function ConversationTree({
     messages,
@@ -31,12 +32,17 @@ export default function ConversationTree({
     onCancelBranch: () => void;
     footer?: ReactNode;
 }) {
-    const tree = useMemo(() => buildTree(messages), [messages]);
+    // While "Ask here" is hovered, a placeholder shows where the branch would grow.
+    const [preview, setPreview] = useState<string | null>(null);
+    const shown = useMemo(() => preview
+        ? [...messages, { id: GHOST, role: "user", content: "", parentId: preview } as Message]
+        : messages, [messages, preview]);
+    const tree = useMemo(() => buildTree(shown), [shown]);
     const [heights, setHeights] = useState(() => new Map<string, number>());
     const [unfolded, setUnfolded] = useState(() => new Set<string>());
     const nodeRefs = useRef(new Map<string, HTMLDivElement>());
-    const layout = useMemo(() => layoutTree(tree, heights, LAYOUT), [tree, heights]);
-    const latest = tree.order.at(-1) ?? null;
+    const layout = useMemo(() => layoutTree(tree, heights, { ...LAYOUT, placeLast: GHOST }), [tree, heights]);
+    const latest = tree.order.filter((key) => key !== GHOST).at(-1) ?? null;
     const current = branchFrom && tree.items.has(branchFrom) ? branchFrom : latest;
 
     // Blocks are measured after they render (text decides their height), then placed again.
@@ -57,7 +63,7 @@ export default function ConversationTree({
     const lastShown = useRef<string | null>(null);
     useLayoutEffect(() => {
         if (!current || lastShown.current === `${current}:${messages.length}`) return;
-        if (!tree.order.every((key) => heights.has(key))) return;
+        if (!tree.order.every((key) => key === GHOST || heights.has(key))) return;
         lastShown.current = `${current}:${messages.length}`;
         nodeRefs.current.get(current)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [current, messages.length, tree, heights]);
@@ -90,18 +96,26 @@ export default function ConversationTree({
                         const ex = b.x;
                         const ey = b.y + Math.min((heights.get(to) ?? 72) / 2, 26);
                         const mid = (sx + ex) / 2;
-                        return <path key={to} d={`M${sx},${sy} C${mid},${sy} ${mid},${ey} ${ex},${ey}`} className="convTreeEdge isBranch" />;
+                        return <path key={to} d={`M${sx},${sy} C${mid},${sy} ${mid},${ey} ${ex},${ey}`} className={`convTreeEdge isBranch${to === GHOST ? " isGhost" : ""}`} />;
                     })}
                 </svg>
                 {tree.order.map((key) => {
                     const item = tree.items.get(key)!;
                     const spot = layout.placed.get(key);
+                    if (key === GHOST) {
+                        return (
+                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
+                                className="convTreeNode convTreeGhost" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }} aria-hidden="true">
+                                <CornerDownRight size={15} /> Your question branches off here
+                            </div>
+                        );
+                    }
                     const message = item.message;
                     const speaker = speakerOf(message);
                     const isUser = message.role === "user";
                     const fold = isUser && !message.diagram ? firstWords(message.content) : null;
                     const folded = Boolean(fold?.folded) && !unfolded.has(key);
-                    const forks = item.children.length - 1;
+                    const forks = item.children.filter((child) => child !== GHOST).length - 1;
                     const isCurrent = key === current;
                     return (
                         <div
@@ -124,7 +138,10 @@ export default function ConversationTree({
                                 {canBranch && message.id && (isCurrent
                                     ? <span className="convTreeHere">{branchFrom ? "Next question goes here" : "Latest"}</span>
                                     : (
-                                        <button type="button" className="convTreeAsk" onClick={() => onBranch(key)}
+                                        <button type="button" className="convTreeAsk"
+                                            onClick={() => { setPreview(null); onBranch(key); }}
+                                            onMouseEnter={() => setPreview(key)} onMouseLeave={() => setPreview(null)}
+                                            onFocus={() => setPreview(key)} onBlur={() => setPreview(null)}
                                             title="Ask about this block: the answer branches off here">
                                             <CornerDownRight size={13} aria-hidden="true" /> Ask here
                                         </button>

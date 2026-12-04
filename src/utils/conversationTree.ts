@@ -36,7 +36,7 @@ export type TreeEdge = { from: string; to: string; branch: boolean };
  * Places the tree in columns: a thread runs straight down; a branch starts beside the message it
  * asks about, in the first column to the right that is free from there on down.
  */
-export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, options: { width: number; gapX: number; gapY: number; drop: number }) {
+export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, options: { width: number; gapX: number; gapY: number; drop: number; placeLast?: string }) {
     const { width, gapX, gapY, drop } = options;
     const placed = new Map<string, Placed>();
     const bottoms: number[] = [];
@@ -60,6 +60,11 @@ export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, optio
     });
     while (queue.length) {
         const { key, column, y } = queue.shift()!;
+        // A preview goes where it fits after everything else, so nothing moves for it.
+        if (key === options.placeLast && queue.length) {
+            queue.push({ key, column, y });
+            continue;
+        }
         let target = column + 1;
         while ((bottoms[target] ?? -Infinity) + gapY > y) target++;
         placeThread(key, target, y);
