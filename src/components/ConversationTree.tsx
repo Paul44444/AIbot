@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { CornerDownRight, GitBranch, X } from "lucide-react";
 import type { Message } from "../types/chat";
 import { buildTree, firstWords, layoutTree } from "../utils/conversationTree";
@@ -77,8 +77,36 @@ export default function ConversationTree({
 
     const anchor = branchFrom ? tree.items.get(branchFrom) : undefined;
 
+    // Dragging the empty space (or anything, with the middle button) moves the view, like a map.
+    const [panning, setPanning] = useState(false);
+    const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const onBackground = event.button === 0 && !(event.target as Element).closest(".convTreeNode, .convTreeBranchBar, button, a, input, textarea");
+        if (!(onBackground || event.button === 1)) return;
+        const scroller = event.currentTarget.closest(".uiAnswer");
+        if (!scroller) return;
+        event.preventDefault();
+        const start = { x: event.clientX, y: event.clientY, left: scroller.scrollLeft, top: scroller.scrollTop };
+        const element = event.currentTarget;
+        element.setPointerCapture(event.pointerId);
+        setPanning(true);
+        const move = (moveEvent: PointerEvent) => {
+            scroller.scrollLeft = start.left - (moveEvent.clientX - start.x);
+            scroller.scrollTop = start.top - (moveEvent.clientY - start.y);
+        };
+        const end = () => {
+            element.removeEventListener("pointermove", move);
+            element.removeEventListener("pointerup", end);
+            element.removeEventListener("pointercancel", end);
+            setPanning(false);
+        };
+        element.addEventListener("pointermove", move);
+        element.addEventListener("pointerup", end);
+        element.addEventListener("pointercancel", end);
+    };
+
     return (
-        <div className="convTree">
+        <div className={`convTree${panning ? " isPanning" : ""}`} onPointerDown={startPan}
+            onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
             <div className="convTreeCanvas" style={{ width: layout.width, height: layout.height + 8 }}>
                 <svg className="convTreeEdges" width={layout.width} height={layout.height + 8} aria-hidden="true">
                     {layout.edges.map(({ from, to, branch }) => {

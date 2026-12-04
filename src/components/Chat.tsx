@@ -1113,8 +1113,8 @@ type ChatProps = {
     loadedTimeline?: TimelineEntry[];
     /** The saved conversation that is open, if it is one of this website's. */
     loadedConversationId?: string;
-    /** Changes the open conversation (an edited sketch is kept in it). */
-    onLoadedMessagesChange?: (messages: ChatMessage[]) => void;
+    /** Changes the open conversation (an edited sketch is kept in it); null closes it (it was continued). */
+    onLoadedMessagesChange?: (messages: ChatMessage[] | null) => void;
     selectedTopic?: string;
     onTopicChange?: (topicId: string) => void;
     pauseSceneStartup?: boolean;
@@ -1588,6 +1588,7 @@ export default function Chat({
     // Message id of each character's reply that is still streaming.
     const replyIdsRef = useRef(new Map<CharacterId, string>());
 
+    const historySeedRef = useRef<{ speaker: string; text: string }[] | null>(null);
     const ensureGroup = () => {
         if (groupRef.current) return groupRef.current;
         const replyIds = replyIdsRef.current;
@@ -1693,6 +1694,11 @@ export default function Chat({
         group.setBrainModel("smyth", smythModelRef.current === REALTIME_MODEL ? null : smythModelRef.current);
         group.updateSettings(settingsRef.current, speechRateRef.current, transcriptionLanguage(speechLanguageRef.current));
         if (videoRef.current) group.setVideoContext(videoContext(videoRef.current), videoPosition);
+        // A saved conversation that is being continued: the group knows what was said.
+        if (historySeedRef.current) {
+            group.seedHistory(historySeedRef.current);
+            historySeedRef.current = null;
+        }
         groupRef.current = group;
         return group;
     };
@@ -1735,6 +1741,7 @@ export default function Chat({
         // This runs synchronously inside the user's tap and unlocks delayed
         // playback on iPhone Safari.
         primeSpeechPlayback();
+        if (!microphoneEnabled) continueLoaded();
         const signal = conversationAbortRef.current.signal;
         const group = ensureGroup();
 
@@ -1985,6 +1992,8 @@ ${topicGuidance}
     const branchAt = (key: string) => {
         const target = displayedMessages.find((message) => message.id === key);
         if (!target) return;
+        // Asking in a saved conversation continues it.
+        if (continueLoaded()) ensureGroup();
         if (key === displayedMessages.at(-1)?.id) {
             cancelBranch();
             return;
@@ -2114,11 +2123,35 @@ ${topicGuidance}
     };
     useImperativeHandle(ref, () => ({ startNewConversation: resetConversation }));
 
+    /**
+     * A conversation opened from the map or the sidebar becomes the live one, so asking (typed,
+     * spoken or at a block) continues it: the current one is saved, the group hears the old one.
+     */
+    const continueLoaded = () => {
+        if (!loadedMessages) return false;
+        const adopted: ChatMessage[] = loadedMessages.map((message) => message.id ? message : { ...message, id: crypto.randomUUID() });
+        const id = loadedConversationId ?? crypto.randomUUID();
+        const earlierTimeline = loadedTimeline ?? [];
+        resetConversation();
+        conversationNodeIdRef.current = id;
+        setRealtimeMessages(adopted);
+        setTimeline(earlierTimeline);
+        lastSavedMessageCountRef.current = adopted.length;
+        lastSavedAnsweredRef.current = earlierTimeline.filter((entry) => entry.doneAt).length;
+        historySeedRef.current = adopted.map((message) => ({
+            speaker: message.role === "user" ? "User" : characterBySpeaker(message.speaker)?.name ?? message.speakerName ?? "Assistant",
+            text: message.diagram ? `(sketch on the whiteboard: ${message.diagram.title})` : message.content,
+        }));
+        onLoadedMessagesChange?.(null);
+        return true;
+    };
+
     const sendTypedMessage = async () => {
-            const signal = conversationAbortRef.current.signal;
             const text = input.trim();
 
             if (!text) return;
+            continueLoaded();
+            const signal = conversationAbortRef.current.signal;
 
             cancelSpeech();
             setInput("");
@@ -2508,7 +2541,7 @@ ${topicGuidance}
                 activity={brainActivity}
                 view={transcriptView}
                 onToggleView={toggleTranscriptView}
-                canBranch={!loadedMessages}
+                canBranch
                 branchFrom={loadedMessages ? null : branchFrom}
                 onBranch={branchAt}
                 onCancelBranch={cancelBranch}

@@ -374,6 +374,12 @@ export class GroupConversation {
         return this.computerNote ? [...tools, ...COMPUTER_TOOLS] : tools;
     }
 
+    /** A saved conversation continues: what was said before, so everyone knows it (not added to the memory again). */
+    seedHistory(lines: { speaker: string; text: string }[]) {
+        if (this.lines.length) return;
+        this.lines = lines.map((line) => ({ speaker: line.speaker, text: line.text.slice(0, 4000) }));
+    }
+
     /** The user moved to another point of the conversation (a branch); everyone is told. */
     noteFocus(text: string) {
         if (this.patients) return;

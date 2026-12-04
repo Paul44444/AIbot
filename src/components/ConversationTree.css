@@ -160,3 +160,8 @@
 }
 @keyframes convTreeGhostIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 .convTreeEdge.isGhost { stroke: rgba(255, 196, 120, 0.9); }
+
+/* Drag the empty space to move around, like a map. */
+.convTree { cursor: grab; touch-action: pan-x pan-y; }
+.convTree.isPanning { cursor: grabbing; user-select: none; }
+.convTreeNode { cursor: auto; }
