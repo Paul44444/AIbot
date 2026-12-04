@@ -2,6 +2,20 @@ import type { DiagramSpec } from "./diagram";
 
 export type Role = "user" | "assistant" | "system";
 
+/** A file attached to a message; the file itself is kept apart (see data/attachments). */
+export type Attachment = {
+    id: string;
+    name: string;
+    type: string;
+    size: number;
+    /** image: shown to the characters; document: its text is read (PDF, text files); file: kept only. */
+    kind: "image" | "document" | "file";
+    width?: number;
+    height?: number;
+    pages?: number;
+    chars?: number;
+};
+
 export interface Message {
     role: Role;
     content: string;
@@ -9,6 +23,7 @@ export interface Message {
     id?: string;
     /** Set when this message continues an earlier block instead of the one before it (a branch). */
     parentId?: string;
+    attachments?: Attachment[];
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

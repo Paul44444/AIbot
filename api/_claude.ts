@@ -39,6 +39,15 @@ function toClaude(instructions: string, input: Item[]) {
         if (item.role === "developer" && typeof item.content === "string") notes.push(item.content);
         else if ((item.role === "user" || item.role === "assistant") && typeof item.content === "string") {
             messages.push({ role: item.role, content: item.content });
+        } else if (item.role === "user" && Array.isArray(item.content)) {
+            // Text with attached pictures (OpenAI's input_text / input_image parts).
+            const blocks: Anthropic.Beta.BetaContentBlockParam[] = [];
+            for (const part of item.content as { type?: string; text?: string; image_url?: string }[]) {
+                if (part.type === "input_text" && part.text) blocks.push({ type: "text", text: part.text });
+                const image = part.type === "input_image" ? /^data:(image\/(?:jpeg|png|gif|webp));base64,(.+)$/.exec(part.image_url ?? "") : null;
+                if (image) blocks.push({ type: "image", source: { type: "base64", media_type: image[1] as "image/jpeg", data: image[2] } });
+            }
+            if (blocks.length) messages.push({ role: "user", content: blocks });
         } else if (item.type === "function_call") messages.push({ role: "assistant", content: describeCall(item) });
         else if (item.type === "function_call_output") {
             const call = input.find((candidate) => candidate.type === "function_call" && candidate.call_id === item.call_id);

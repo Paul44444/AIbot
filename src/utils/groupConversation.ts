@@ -5,6 +5,8 @@ import { memoryContext, remember } from "./memory";
 import { recordUsage, type UsageEvent } from "./claudeUsage";
 import { COMPUTER_OFFLINE_NOTE, COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
 import { HISTORY_TOOLS, isHistoryTool } from "./historySearch";
+import { describeForAi, type AiAttachment } from "../data/attachments";
+import type { Attachment } from "../types/chat";
 import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
     CHARACTERS,
@@ -38,7 +40,7 @@ export type DiagramRequest = {
 
 export type GroupCallbacks = {
     onUserSpeechStart: () => void;
-    onUserText: (text: string) => void;
+    onUserText: (text: string, attachments?: Attachment[]) => void;
     onReplyDelta: (id: CharacterId, text: string) => void;
     onReplyDone: (id: CharacterId, text: string) => void;
     /** The reply was cut off; whatever was shown so far stays as it is. */
@@ -263,7 +265,7 @@ export class GroupConversation {
     private brainModels = new Map<CharacterId, string | null>();
     /** ISO 639-1 code the user's speech is transcribed in; null lets the transcriber guess. */
     private language: string | null = null;
-    private lines: { speaker: string; text: string }[] = [];
+    private lines: { speaker: string; text: string; attachments?: AiAttachment[] }[] = [];
     private replies = new Map<CharacterId, string>();
     private speaking: CharacterId | null = null;
     /**
@@ -511,23 +513,30 @@ export class GroupConversation {
     }
 
     /** Sends a typed message; `shown` is what the transcript shows when that differs from what the character reads. */
-    async sendText(text: string, shown = text) {
+    /** What the user typed, with any attached files: pictures are shown to the character, documents read. */
+    async sendText(text: string, shown = text, files: { meta: Attachment; ai: AiAttachment }[] = []) {
         const target = addressedCharacter(text) ?? this.addressee;
+        const attachments = files.map((file) => file.ai);
+        const metas = files.map((file) => file.meta);
         this.interruptAll();
         this.callbacks.onHands([]);
         await this.setAddressee(target);
         if (this.hasBrain(target)) {
-            this.recordUserLine(text, target, target);
-            this.callbacks.onUserText(shown);
+            this.recordUserLine(text, target, target, attachments);
+            this.callbacks.onUserText(shown, metas);
             void this.think(target, { quick: true });
             return;
         }
         const session = await this.connect(target);
         this.signal.throwIfAborted();
         this.tellVideoPosition(target);
-        this.recordUserLine(text, target, target);
-        this.callbacks.onUserText(shown);
-        sendRealtimeText(session.dc, text);
+        this.recordUserLine(text, target, target, attachments);
+        this.callbacks.onUserText(shown, metas);
+        // The voice model's memory is short: documents are cut shorter for it.
+        const documents = attachments.filter((file) => file.kind !== "image").map((file) => describeForAi(file, 12_000)).join("\n\n");
+        const pictures = attachments.filter((file) => file.dataUrl).map((file) => file.dataUrl!);
+        const note = attachments.filter((file) => file.kind === "image").map((file) => describeForAi(file, 0)).join(" ");
+        sendRealtimeText(session.dc, [text, note, documents].filter(Boolean).join("\n\n"), pictures);
     }
 
     /** The user gives the floor to someone who raised their hand. */
@@ -744,10 +753,12 @@ export class GroupConversation {
         return `${this.settings}\n\n${memoryContext()}\n\n${calendarContext()}${mode}${computer}`;
     }
 
-    private recordUserLine(text: string, to: CharacterId, heardBy: CharacterId) {
+    private recordUserLine(text: string, to: CharacterId, heardBy: CharacterId, attachments: AiAttachment[] = []) {
         const speaker = `User to ${CHARACTER_BY_ID[to].name}`;
         this.addLine(speaker, text);
-        this.injectIntoOthers(heardBy, `[${speaker}]: ${text}`);
+        if (attachments.length) this.lines[this.lines.length - 1].attachments = attachments;
+        const names = attachments.length ? ` [attached: ${attachments.map((file) => file.name).join(", ")}]` : "";
+        this.injectIntoOthers(heardBy, `[${speaker}]: ${text}${names}`);
     }
 
     private stop(id: CharacterId) {
@@ -1318,7 +1329,7 @@ export class GroupConversation {
     /** The conversation as the character's model reads it: their own lines as theirs, everyone else's as heard. */
     private async brainInput(id: CharacterId) {
         const name = CHARACTER_BY_ID[id].name;
-        const input: Record<string, string>[] = [];
+        const input: Record<string, unknown>[] = [];
         const feed = await loadFeed(id).catch(() => null);
         if (feed?.videos.length) input.push({ role: "developer", content: describeFeed(feed) });
         if (this.videoContext) input.push({ role: "developer", content: this.videoContext });
@@ -1334,6 +1345,21 @@ export class GroupConversation {
             for (const note of this.focusNotes) if (note.at === index) input.push({ role: "developer", content: note.text });
             const line = this.lines[index];
             if (!line) continue;
+            if (line.attachments?.length && line.speaker !== name) {
+                // Documents as text; pictures only from the last part of the conversation (each request carries them).
+                const documents = line.attachments.filter((file) => file.kind !== "image").map((file) => describeForAi(file, 60_000));
+                const recent = index >= this.lines.length - 20;
+                input.push({
+                    role: "user",
+                    content: [
+                        { type: "input_text", text: [`[${line.speaker}]: ${line.text}`, ...documents].join("\n\n") },
+                        ...line.attachments.filter((file) => file.kind === "image").map((file) => recent && file.dataUrl
+                            ? { type: "input_image", image_url: file.dataUrl, detail: "auto" }
+                            : { type: "input_text", text: describeForAi(file, 0) }),
+                    ],
+                });
+                continue;
+            }
             input.push(line.speaker === name
                 ? { role: "assistant", content: line.text }
                 : { role: "user", content: `[${line.speaker}]: ${line.text}` });

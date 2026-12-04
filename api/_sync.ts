@@ -30,6 +30,8 @@ const INDEX = "index.json";
 const path = (id: string) => `conversations/${id}.json`;
 const ID = /^[\w-]{1,100}$/;
 const MAX_IDS = 40;
+const filePath = (id: string) => `files/${id}`;
+const FILE_LIMIT = 3_000_000;
 
 async function read<T>(pathname: string): Promise<{ value: T; etag: string } | null> {
     // The ETag for conditional writes comes from head(), the one the SDK documents for ifMatch.
@@ -140,6 +142,29 @@ export async function conversationSync(body: Record<string, unknown> | undefined
                 saved: fresh.map((conversation) => conversation.id),
                 newerOnServer: incoming.filter((conversation) => !fresh.includes(conversation)).map((conversation) => conversation.id),
             });
+        }
+        // Attached files, one per request (a request may carry about 4.5 MB).
+        if (op === "putFile") {
+            const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : null;
+            const data = typeof body?.data === "string" ? Buffer.from(body.data, "base64") : null;
+            if (!id || !data) return res.status(400).json({ error: "A file needs an id and its data" });
+            if (data.length > FILE_LIMIT) return res.status(413).json({ error: "File too large" });
+            await put(filePath(id), data, {
+                access: "private",
+                contentType: typeof body?.type === "string" ? body.type.slice(0, 100) : "application/octet-stream",
+                addRandomSuffix: false,
+                allowOverwrite: true,
+                cacheControlMaxAge: 3600,
+            });
+            return res.status(200).json({ configured: true, saved: id });
+        }
+        if (op === "getFile") {
+            const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : null;
+            if (!id) return res.status(400).json({ error: "Which file?" });
+            const file = await get(filePath(id), { access: "private" }).catch(() => null);
+            if (!file?.stream) return res.status(404).json({ error: "Not on the server" });
+            const data = Buffer.from(await new Response(file.stream).arrayBuffer()).toString("base64");
+            return res.status(200).json({ configured: true, type: file.blob.contentType, data });
         }
         return res.status(400).json({ error: "Unknown sync operation" });
     } catch (error) {

@@ -1,4 +1,5 @@
 import type { DiagramSpec } from "../types/diagram";
+import type { Attachment } from "../types/chat";
 
 // src/data/exampleConversations.ts
 
@@ -8,6 +9,7 @@ export type ChatMessage = {
     id?: string;
     /** Set when this message continues an earlier block instead of the one before it (a branch). */
     parentId?: string;
+    attachments?: Attachment[];
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

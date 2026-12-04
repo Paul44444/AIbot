@@ -1,7 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CornerDownRight, GitBranch, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { CornerDownRight, GitBranch, SendHorizontal, X } from "lucide-react";
 import type { Message } from "../types/chat";
-import { buildTree, firstWords, layoutTree } from "../utils/conversationTree";
+import { buildTree, firstWords, layoutTree, messageKey } from "../utils/conversationTree";
 import "./ConversationTree.css";
 
 // The conversation as a tree of blocks: ask at any block and the answer branches off there
@@ -19,6 +19,7 @@ export default function ConversationTree({
     branchFrom,
     onBranch,
     onCancelBranch,
+    onAsk,
     footer,
 }: {
     messages: Message[];
@@ -30,13 +31,19 @@ export default function ConversationTree({
     branchFrom: string | null;
     onBranch: (key: string) => void;
     onCancelBranch: () => void;
+    /** A question typed into the block that grows off `branchFrom`. */
+    onAsk: (text: string) => void;
     footer?: ReactNode;
 }) {
     // While "Ask here" is hovered, a placeholder shows where the branch would grow.
+    // After "Ask here", the same place holds a box to type the question into.
     const [preview, setPreview] = useState<string | null>(null);
-    const shown = useMemo(() => preview
-        ? [...messages, { id: GHOST, role: "user", content: "", parentId: preview } as Message]
-        : messages, [messages, preview]);
+    // While a question is being typed, hovering elsewhere doesn't move (and empty) the box.
+    const composing = Boolean(branchFrom && messages.some((message, index) => messageKey(message, index) === branchFrom));
+    const ghostParent = composing ? branchFrom : preview;
+    const shown = useMemo(() => ghostParent
+        ? [...messages, { id: GHOST, role: "user", content: "", parentId: ghostParent } as Message]
+        : messages, [messages, ghostParent]);
     const tree = useMemo(() => buildTree(shown), [shown]);
     const [heights, setHeights] = useState(() => new Map<string, number>());
     const [unfolded, setUnfolded] = useState(() => new Set<string>());
@@ -61,12 +68,14 @@ export default function ConversationTree({
 
     // Keeps the place where the conversation goes on in view, once the blocks are measured.
     const lastShown = useRef<string | null>(null);
+    // While a question is being typed into a branch, that box is the place.
+    const focusKey = composing ? GHOST : current;
     useLayoutEffect(() => {
-        if (!current || lastShown.current === `${current}:${messages.length}`) return;
-        if (!tree.order.every((key) => key === GHOST || heights.has(key))) return;
-        lastShown.current = `${current}:${messages.length}`;
-        nodeRefs.current.get(current)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }, [current, messages.length, tree, heights]);
+        if (!focusKey || lastShown.current === `${focusKey}:${branchFrom}:${messages.length}`) return;
+        if (!tree.order.every((key) => heights.has(key))) return;
+        lastShown.current = `${focusKey}:${branchFrom}:${messages.length}`;
+        nodeRefs.current.get(focusKey)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [focusKey, branchFrom, messages.length, tree, heights]);
 
     const toggle = (key: string) => setUnfolded((set) => {
         const next = new Set(set);
@@ -130,6 +139,15 @@ export default function ConversationTree({
                 {tree.order.map((key) => {
                     const item = tree.items.get(key)!;
                     const spot = layout.placed.get(key);
+                    if (key === GHOST && composing) {
+                        return (
+                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
+                                className="convTreeNode convTreeComposer" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }}>
+                                <TreeComposer onAsk={onAsk} onCancel={onCancelBranch}
+                                    about={anchor ? `${speakerOf(anchor.message).name}: “${firstWords(anchor.message.content, 8, 60).short}…”` : ""} />
+                            </div>
+                        );
+                    }
                     if (key === GHOST) {
                         return (
                             <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
@@ -188,17 +206,44 @@ export default function ConversationTree({
                 })}
             </div>
             {footer}
-            {anchor && (
-                <div className="convTreeBranchBar" role="status">
-                    <CornerDownRight size={15} aria-hidden="true" />
-                    <span>
-                        Your next question branches off at <strong>{speakerOf(anchor.message).name}</strong>:
-                        {" "}“{firstWords(anchor.message.content, 10, 70).short}…”
-                    </span>
-                    <button type="button" onClick={onCancelBranch} aria-label="Continue at the latest block instead"
-                        title="Continue at the latest block instead"><X size={15} /></button>
-                </div>
-            )}
         </div>
+    );
+}
+
+/** Where a branch grows: type the question right here (Enter sends, Shift+Enter new line, Esc cancels). */
+function TreeComposer({ onAsk, onCancel, about }: { onAsk: (text: string) => void; onCancel: () => void; about: string }) {
+    const [text, setText] = useState("");
+    const box = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+        // After the frame in which starting a conversation focuses the input below.
+        let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => box.current?.focus({ preventScroll: true })); });
+        return () => cancelAnimationFrame(frame);
+    }, []);
+    const send = () => {
+        if (!text.trim()) return;
+        onAsk(text);
+        setText("");
+    };
+    return (
+        <>
+            <div className="convTreeHead">
+                <strong>Your question</strong>
+                <button type="button" className="convTreeComposerClose" onClick={onCancel}
+                    aria-label="Continue at the latest block instead" title="Continue at the latest block instead"><X size={14} /></button>
+            </div>
+            {about && <div className="convTreeComposerAbout"><CornerDownRight size={12} aria-hidden="true" /> about {about}</div>}
+            <textarea ref={box} className="convTreeComposerInput" rows={3} value={text} placeholder="Ask about this block… (files can be dropped in)"
+                onChange={(event) => setText(event.target.value)}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
+                    else if (event.key === "Escape") { event.preventDefault(); onCancel(); }
+                }} />
+            <div className="convTreeComposerActions">
+                <small>Enter sends · Shift+Enter new line · Esc cancels</small>
+                <button type="button" className="convTreeComposerSend" onClick={send} disabled={!text.trim()} aria-label="Send">
+                    <SendHorizontal size={15} />
+                </button>
+            </div>
+        </>
     );
 }

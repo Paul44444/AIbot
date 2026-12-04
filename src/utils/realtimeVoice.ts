@@ -206,10 +206,10 @@ export async function startRealtimeVoiceSession(options?: {
     }
 }
 
-export function sendRealtimeText(dc: RTCDataChannel, text: string) {
+export function sendRealtimeText(dc: RTCDataChannel, text: string, images: string[] = []) {
     const trimmed = text.trim();
 
-    if (!trimmed) return;
+    if (!trimmed && !images.length) return;
 
     if (dc.readyState !== "open") {
         console.error(
@@ -219,7 +219,15 @@ export function sendRealtimeText(dc: RTCDataChannel, text: string) {
         return;
     }
 
-    console.log("RT SEND text:", trimmed);
+    console.log("RT SEND text:", trimmed.slice(0, 200), images.length ? `(+${images.length} pictures)` : "");
+
+    // Each picture as its own item: a data channel message may be at most about 256 KB.
+    for (const image of images) {
+        dc.send(JSON.stringify({
+            type: "conversation.item.create",
+            item: { type: "message", role: "user", content: [{ type: "input_image", image_url: image }] },
+        }));
+    }
 
     dc.send(JSON.stringify({
         type: "conversation.item.create",

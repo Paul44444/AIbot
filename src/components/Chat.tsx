@@ -215,6 +215,8 @@ function ChatTranscript({
                             branchFrom,
                             onBranch,
                             onCancelBranch,
+                            onAsk,
+                            filePreviews,
                         }: {
     messages: Message[];
     loading: boolean;
@@ -231,6 +233,10 @@ function ChatTranscript({
     branchFrom: string | null;
     onBranch: (key: string) => void;
     onCancelBranch: () => void;
+    /** A question typed at a block of the tree. */
+    onAsk: (text: string) => void;
+    /** Pictures just sent, before they are stored. */
+    filePreviews: Record<string, string>;
 }) {
     const [wordInfo, setWordInfo] = useState<WordInfo | null>(null);
     const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -271,19 +277,22 @@ function ChatTranscript({
         name: msg.role === "user" ? "You" : characterBySpeaker(msg.speaker)?.name ?? msg.speakerName ?? assistantName,
         color: characterBySpeaker(msg.speaker)?.color,
     });
-    const renderContent = (msg: Message) => msg.diagram ? (
-        <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>
-            {msg.content} <span>Open sketch</span>
-        </button>
-    ) : <LinkedText
-        text={msg.content}
-        onWord={showWordInfo}
-        onWordClick={msg.role === "assistant" ? (characterIndex) => {
-            void seekSpeechToTextPosition(msg.content, characterIndex).catch((error) => {
-                console.error("Could not seek speech:", error);
-            });
-        } : undefined}
-    />;
+    const renderContent = (msg: Message) => <>
+        {msg.diagram ? (
+            <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>
+                {msg.content} <span>Open sketch</span>
+            </button>
+        ) : <LinkedText
+            text={msg.content}
+            onWord={showWordInfo}
+            onWordClick={msg.role === "assistant" ? (characterIndex) => {
+                void seekSpeechToTextPosition(msg.content, characterIndex).catch((error) => {
+                    console.error("Could not seek speech:", error);
+                });
+            } : undefined}
+        />}
+        {msg.attachments?.length ? <AttachmentChips attachments={msg.attachments} previews={filePreviews} /> : null}
+    </>;
     const byId = new Map(messages.filter((msg) => msg.id).map((msg) => [msg.id!, msg]));
     const footer = <>
         {loading && <div>Thinking...</div>}
@@ -322,6 +331,7 @@ function ChatTranscript({
                         branchFrom={branchFrom}
                         onBranch={onBranch}
                         onCancelBranch={onCancelBranch}
+                        onAsk={onAsk}
                         footer={footer}
                     />
                 ) : (
@@ -920,6 +930,7 @@ function ChatInput({
                            input,
                            setInput,
                            sendMessage,
+                           onPasteFiles,
                            microphoneEnabled,
                            microphoneConnecting,
                            microphoneError,
@@ -932,6 +943,8 @@ function ChatInput({
         input: string;
         setInput: (value: string) => void;
         sendMessage: () => void | Promise<void>;
+        /** Files pasted into the input (Ctrl+V of a picture). */
+        onPasteFiles?: (files: File[]) => void;
         microphoneEnabled: boolean;
         microphoneConnecting: boolean;
         microphoneError: string | null;
@@ -957,6 +970,12 @@ function ChatInput({
                         value={input}
                         onFocus={onFocusInput}
                         onChange={(e) => setInput(e.target.value)}
+                        onPaste={(e) => {
+                            const files = Array.from(e.clipboardData.files);
+                            if (!files.length || !onPasteFiles) return;
+                            e.preventDefault();
+                            onPasteFiles(files);
+                        }}
                         onKeyDown={(e) => {
                             if (e.key === "Enter") {
                                 e.preventDefault();
@@ -1099,6 +1118,9 @@ function detectExpression(text: string) {
 
 import type { ChatMessage } from "../data/exampleConversations";
 import ConversationTree from "./ConversationTree";
+import AttachmentChips from "./AttachmentChips";
+import { prepareAttachment, storeAttachment, type PreparedAttachment } from "../data/attachments";
+import { uploadAttachments } from "../data/conversationSync";
 import { firstWords } from "../utils/conversationTree";
 
 type TranscriptView = "list" | "tree";
@@ -1398,6 +1420,67 @@ export default function Chat({
         localStorage.setItem(TRANSCRIPT_VIEW_KEY, next);
         return next;
     });
+    // Files dropped or pasted in, waiting to go with the next message.
+    const [pendingFiles, setPendingFiles] = useState<PreparedAttachment[]>([]);
+    const [pendingPreviews, setPendingPreviews] = useState<Record<string, string>>({});
+    const [preparingFiles, setPreparingFiles] = useState(0);
+    const [draggingFiles, setDraggingFiles] = useState(false);
+    const addFiles = (files: File[]) => {
+        if (!files.length) return;
+        setPreparingFiles((count) => count + files.length);
+        for (const file of files) {
+            void prepareAttachment(file).then((prepared) => {
+                setPendingFiles((list) => [...list, prepared]);
+                if (prepared.meta.kind === "image") {
+                    setPendingPreviews((map) => ({ ...map, [prepared.meta.id]: URL.createObjectURL(prepared.blob) }));
+                }
+            }).finally(() => setPreparingFiles((count) => count - 1));
+        }
+    };
+    const removePendingFile = (id: string) => setPendingFiles((list) => list.filter((file) => file.meta.id !== id));
+    /** Empties the waiting list; the previews stay valid when the files were sent (their chips still show). */
+    const clearPendingFiles = (revoke: boolean) => {
+        setPendingFiles([]);
+        if (revoke) {
+            for (const url of Object.values(pendingPreviews)) URL.revokeObjectURL(url);
+            setPendingPreviews({});
+        }
+    };
+    // Files can be dropped anywhere on the page.
+    useEffect(() => {
+        const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+        let depth = 0;
+        const enter = (event: DragEvent) => {
+            if (!hasFiles(event)) return;
+            depth += 1;
+            setDraggingFiles(true);
+        };
+        const over = (event: DragEvent) => { if (hasFiles(event)) event.preventDefault(); };
+        const leave = (event: DragEvent) => {
+            if (!hasFiles(event)) return;
+            depth = Math.max(0, depth - 1);
+            if (!depth) setDraggingFiles(false);
+        };
+        const drop = (event: DragEvent) => {
+            depth = 0;
+            setDraggingFiles(false);
+            if (!hasFiles(event) || event.defaultPrevented) return;
+            event.preventDefault();
+            addFilesRef.current(Array.from(event.dataTransfer?.files ?? []));
+        };
+        window.addEventListener("dragenter", enter);
+        window.addEventListener("dragover", over);
+        window.addEventListener("dragleave", leave);
+        window.addEventListener("drop", drop);
+        return () => {
+            window.removeEventListener("dragenter", enter);
+            window.removeEventListener("dragover", over);
+            window.removeEventListener("dragleave", leave);
+            window.removeEventListener("drop", drop);
+        };
+    }, []);
+    const addFilesRef = useRef(addFiles);
+    addFilesRef.current = addFiles;
     /** The block the next question attaches to, when it isn't the latest one (a branch). */
     const [branchFrom, setBranchFrom] = useState<string | null>(null);
     const branchFromRef = useRef<string | null>(null);
@@ -1597,7 +1680,7 @@ export default function Chat({
                 cancelSpeech();
                 setSpeechPreparing(false);
             },
-            onUserText: (text) => {
+            onUserText: (text, attachments) => {
                 void detectGapWords(text);
                 // Replies start when speech ends, so the transcript often arrives
                 // after a reply began; keep the user's line above that reply.
@@ -1608,7 +1691,11 @@ export default function Chat({
                 setRealtimeMessages((prev) => {
                     const next = [...prev];
                     const insertAt = next.findIndex((message) => message.id !== undefined && streaming.has(message.id));
-                    next.splice(insertAt === -1 ? next.length : insertAt, 0, { id: messageId, role: "user", content: text, ...(parentId ? { parentId } : {}) });
+                    next.splice(insertAt === -1 ? next.length : insertAt, 0, {
+                        id: messageId, role: "user", content: text,
+                        ...(parentId ? { parentId } : {}),
+                        ...(attachments?.length ? { attachments } : {}),
+                    });
                     return next;
                 });
                 branchFromRef.current = null;
@@ -2146,16 +2233,24 @@ ${topicGuidance}
         return true;
     };
 
-    const sendTypedMessage = async () => {
-            const text = input.trim();
-
-            if (!text) return;
+    /** Sends what the user typed (in the input line or at a block of the tree), with the files waiting. */
+    const sendMessage = async (typed: string) => {
+            const files = pendingFiles;
+            const text = typed.trim() || (files.length ? "Here are some files." : "");
+            if (!text || preparingFiles) return;
             continueLoaded();
             const signal = conversationAbortRef.current.signal;
 
             cancelSpeech();
             setInput("");
-            void detectGapWords(text);
+            clearPendingFiles(false);
+            if (typed.trim()) void detectGapWords(text);
+            // Kept in this browser, and sent to the server for the other computers.
+            if (files.length) {
+                void Promise.all(files.map((file) => storeAttachment(file)))
+                    .then(() => uploadAttachments())
+                    .catch((error) => console.error("Could not keep the attached files:", error));
+            }
 
             /*setRealtimeMessages((prev) => [
                 ...prev,
@@ -2167,10 +2262,13 @@ ${topicGuidance}
 
             try {
                 primeSpeechPlayback();
-                await ensureGroup().sendText(text);
+                await ensureGroup().sendText(text, typed.trim(), files);
             } catch (error) {
                 if (signal.aborted) return;
                 console.error("Could not send typed group message:", error);
+                // Nothing is lost: the text and the files wait in the input again, to try once more.
+                if (typed.trim()) setInput((current) => current || typed);
+                if (files.length) setPendingFiles((list) => [...files, ...list.filter((file) => !files.includes(file))]);
 
                 setRealtimeMessages((prev) => [
                     ...prev,
@@ -2182,6 +2280,7 @@ ${topicGuidance}
                 ]);
             }
         };
+    const sendTypedMessage = () => sendMessage(input);
     /*18062026
     useEffect(() => {
             const handleFirstClick = async () => {
@@ -2545,6 +2644,8 @@ ${topicGuidance}
                 branchFrom={loadedMessages ? null : branchFrom}
                 onBranch={branchAt}
                 onCancelBranch={cancelBranch}
+                onAsk={(text) => void sendMessage(text)}
+                filePreviews={pendingPreviews}
             />
 
             {(gapWordsLoading || gapWordsError || gapWords.length > 0) && (
@@ -2615,7 +2716,17 @@ ${topicGuidance}
                 }}
                 smythModel={patientMode ? null : smythModel}
                 onSmythModel={changeSmythModel}
+                onPasteFiles={addFiles}
             />
+            {(pendingFiles.length > 0 || preparingFiles > 0) && (
+                <div className="pendingAttachments">
+                    <AttachmentChips attachments={pendingFiles.map((file) => file.meta)} previews={pendingPreviews} onRemove={removePendingFile} />
+                    {preparingFiles > 0 && <div className="pendingAttachmentsBusy">Reading {preparingFiles} {preparingFiles === 1 ? "file" : "files"}…</div>}
+                </div>
+            )}
+            {draggingFiles && (
+                <div className="dropOverlay" aria-hidden="true"><div>Drop to attach to your next message</div></div>
+            )}
 
         </div>
     );

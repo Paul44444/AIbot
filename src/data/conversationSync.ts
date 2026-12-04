@@ -166,6 +166,7 @@ export function syncNow(): Promise<void> {
             localStorage.setItem(INDEX_KEY, JSON.stringify(metas));
             window.dispatchEvent(new Event("conversation-history-updated"));
             setStatus({ state: "ok", at: Date.now(), total: metas.length });
+            void uploadAttachments().catch((error) => console.error("Attachment upload:", error));
         } catch (error) {
             console.error("Conversation sync:", error);
             setStatus({ state: "error", message: error instanceof Error ? error.message : "Sync failed" });
@@ -200,6 +201,35 @@ export async function allConversationsForSearch(): Promise<StoredConversation[]>
     }
     const localIds = new Set(local.map((conversation) => conversation.id));
     return [...local, ...[...searchCache.values()].filter((conversation) => !localIds.has(conversation.id))];
+}
+
+/** Sends files dropped into conversations to the server, so other computers can download them. */
+export async function uploadAttachments() {
+    if (!password()) return;
+    const { pendingUploads, markUploaded } = await import("./attachments");
+    for (const { meta, blob } of await pendingUploads()) {
+        const data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
+        try {
+            const result = await call<{ saved: string }>("putFile", { id: meta.id, type: meta.type, data });
+            if (!result) return;
+            await markUploaded(meta.id);
+        } catch (error) {
+            console.error(`Could not upload ${meta.name}:`, error);
+        }
+    }
+}
+
+/** A file attached on another computer, from the server. */
+export async function fetchFile(meta: { id: string; type: string }): Promise<Blob | null> {
+    const result = await call<{ type?: string; data: string }>("getFile", { id: meta.id }).catch(() => null);
+    if (!result) return null;
+    const bytes = Uint8Array.from(atob(result.data), (char) => char.charCodeAt(0));
+    return new Blob([bytes], { type: result.type || meta.type });
 }
 
 export function setOwnerPassword(value: string) {
