@@ -1,4 +1,4 @@
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import type { VercelResponse } from "@vercel/node";
 import { samePassword } from "./_usage.js";
 
@@ -32,9 +32,15 @@ const ID = /^[\w-]{1,100}$/;
 const MAX_IDS = 40;
 
 async function read<T>(pathname: string): Promise<{ value: T; etag: string } | null> {
+    // The ETag for conditional writes comes from head(), the one the SDK documents for ifMatch.
+    const info = await head(pathname).catch((error: unknown) => {
+        if (error instanceof BlobNotFoundError) return null;
+        throw error;
+    });
+    if (!info) return null;
     const result = await get(pathname, { access: "private", useCache: false });
     if (!result?.stream) return null;
-    return { value: JSON.parse(await new Response(result.stream).text()) as T, etag: result.blob.etag };
+    return { value: JSON.parse(await new Response(result.stream).text()) as T, etag: info.etag };
 }
 
 function metaOf(conversation: Conversation): ConversationMeta {
@@ -60,7 +66,9 @@ function metaOf(conversation: Conversation): ConversationMeta {
 
 /** Changes the index; two computers saving at once retry instead of overwriting each other. */
 async function updateIndex(change: (index: Index) => void) {
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        // The last attempt writes regardless: one person's computers rarely save at the same moment.
+        const guarded = attempt < 4;
         const current = await read<Index>(INDEX);
         const index: Index = current?.value ?? { version: 1, conversations: {} };
         change(index);
@@ -70,12 +78,13 @@ async function updateIndex(change: (index: Index) => void) {
                 contentType: "application/json",
                 addRandomSuffix: false,
                 cacheControlMaxAge: 60,
-                ...(current ? { ifMatch: current.etag } : { allowOverwrite: false }),
+                ...(guarded && current ? { ifMatch: current.etag } : { allowOverwrite: !guarded || Boolean(current) }),
             });
             return index;
         } catch (error) {
             const conflict = error instanceof BlobPreconditionFailedError || /already exists/i.test(String(error));
-            if (!conflict) throw error;
+            console.warn(`Index write attempt ${attempt + 1} failed:`, error instanceof Error ? error.message : error);
+            if (!conflict || !guarded) throw error;
             await new Promise((resolve) => setTimeout(resolve, 80 + Math.random() * 200));
         }
     }
