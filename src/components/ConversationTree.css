@@ -286,3 +286,23 @@
 .convTreeConfirm button.isDanger { border-color: rgba(255, 120, 120, 0.7); background: rgba(220, 70, 70, 0.55); }
 /* Without Ask here (on the latest node) the bin still sits on the right. */
 .convTreeHead strong + .convTreeDelete, .convTreeForks + .convTreeDelete { margin-left: auto; }
+
+/* Long answers: the first lines, fading out, and a button to show the rest. */
+.convTreeClamp.isFolded {
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent);
+    mask-image: linear-gradient(to bottom, #000 62%, transparent);
+}
+.convTreeMore {
+    display: inline-block;
+    margin-top: 3px;
+    padding: 1px 0;
+    border: 0;
+    color: #9cc8ff;
+    background: none;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.convTreeMore:hover { text-decoration: underline; }

@@ -56,6 +56,8 @@ export default function ConversationTree({
     const tree = useMemo(() => buildTree(shown), [shown]);
     const [heights, setHeights] = useState(() => new Map<string, number>());
     const [unfolded, setUnfolded] = useState(() => new Set<string>());
+    // Long answers show their first lines; the newest one is open until the user folds it.
+    const [answerOpen, setAnswerOpen] = useState(() => new Map<string, boolean>());
     const nodeRefs = useRef(new Map<string, HTMLDivElement>());
     const layout = useMemo(() => layoutTree(tree, heights, { ...LAYOUT, placeLast: GHOST }), [tree, heights]);
     // Nodes the user moved keep their place; the box for a question follows a moved node.
@@ -295,7 +297,12 @@ export default function ConversationTree({
                                     {folded ? <>{fold.short} <span>…</span></> : message.content}
                                 </button>
                             ) : (
-                                <div className="convTreeBody">{renderContent(message)}</div>
+                                <ClampedBody
+                                    clamp={message.role === "assistant" && !message.diagram}
+                                    open={answerOpen.get(key) ?? key === latest}
+                                    onToggle={(open) => setAnswerOpen((map) => new Map(map).set(key, open))}>
+                                    {renderContent(message)}
+                                </ClampedBody>
                             )}
                         </div>
                     );
@@ -341,5 +348,32 @@ function TreeComposer({ onAsk, onCancel, about }: { onAsk: (text: string) => voi
                 </button>
             </div>
         </>
+    );
+}
+
+/** About five lines of a node's text (14px, line height 1.45). */
+const CLAMP_HEIGHT = Math.round(5 * 14 * 1.45);
+
+/** A long answer cut after a few lines, with a button to show all of it (and fold it again). */
+function ClampedBody({ clamp, open, onToggle, children }: { clamp: boolean; open: boolean; onToggle: (open: boolean) => void; children: ReactNode }) {
+    const inner = useRef<HTMLDivElement>(null);
+    const [long, setLong] = useState(false);
+    // Measured after every render: a streaming answer grows past the limit while it is written.
+    useLayoutEffect(() => {
+        const next = clamp && (inner.current?.scrollHeight ?? 0) > CLAMP_HEIGHT + 12;
+        if (next !== long) setLong(next);
+    });
+    const folded = long && !open;
+    return (
+        <div className="convTreeBody">
+            <div ref={inner} className={folded ? "convTreeClamp isFolded" : "convTreeClamp"} style={folded ? { maxHeight: CLAMP_HEIGHT } : undefined}>
+                {children}
+            </div>
+            {long && (
+                <button type="button" className="convTreeMore" onClick={() => onToggle(!open)} aria-expanded={open}>
+                    {open ? "Show less" : "Show more"}
+                </button>
+            )}
+        </div>
     );
 }
