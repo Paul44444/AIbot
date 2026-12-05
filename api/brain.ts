@@ -162,7 +162,7 @@ function jsonStringPrefix(json: string, from: number) {
 }
 
 /** Streams a Responses API call, handing each text delta to `onText`; returns false if the call failed. */
-async function streamModel(request: object, res: VercelResponse, onText: (delta: string) => void, onEvent?: (event: StreamEvent) => void) {
+async function streamModel(request: object, res: VercelResponse, onText: (delta: string) => void, onEvent?: (event: StreamEvent) => void, prelude?: object) {
     const upstream = await fetch("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
@@ -176,6 +176,7 @@ async function streamModel(request: object, res: VercelResponse, onText: (delta:
     }
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
+    if (prelude) send(res, prelude);
     const decoder = new TextDecoder();
     let buffer = "";
     for await (const chunk of upstream.body as unknown as AsyncIterable<Uint8Array>) {
@@ -360,10 +361,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (await streamClaude(model, instructions, body.input, functions, res, deep ? "high" : "low", searches) === "done") return;
         // Claude can't be reached (e.g. no Anthropic credit left): GPT answers, and says so in the thoughts shown.
         answeringModel = FALLBACK_MODEL;
-        res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-        res.setHeader("Cache-Control", "no-store");
-        send(res, { type: "thought", text: "Claude cannot be reached right now (probably no Anthropic credit left), so GPT answers instead. " });
     }
+    const prelude = answeringModel !== model
+        ? { type: "thought", text: "Claude cannot be reached right now (probably no Anthropic credit left), so GPT answers instead. " }
+        : undefined;
 
     await streamModel({
         model: answeringModel,
@@ -382,5 +383,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (event.type === "response.output_item.done" && event.item?.type === "function_call") {
             send(res, { type: "call", name: event.item.name, callId: event.item.call_id, arguments: event.item.arguments ?? "{}" });
         }
-    });
+    }, prelude);
 }
