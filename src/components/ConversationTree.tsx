@@ -23,6 +23,7 @@ export default function ConversationTree({
     onMoveNode,
     onDeleteNode,
     onResetLayout,
+    openLatest = true,
     footer,
 }: {
     messages: Message[];
@@ -42,6 +43,8 @@ export default function ConversationTree({
     onDeleteNode?: (key: string, children: string[], parent: string | null) => void;
     /** Back to the automatic layout. */
     onResetLayout?: () => void;
+    /** In a live conversation the newest answer stays unfolded (it is still being written or read). */
+    openLatest?: boolean;
     footer?: ReactNode;
 }) {
     // While "Ask here" is hovered, a placeholder shows where the branch would grow.
@@ -299,7 +302,7 @@ export default function ConversationTree({
                             ) : (
                                 <ClampedBody
                                     clamp={message.role === "assistant" && !message.diagram}
-                                    open={answerOpen.get(key) ?? key === latest}
+                                    open={answerOpen.get(key) ?? (openLatest && key === latest)}
                                     onToggle={(open) => setAnswerOpen((map) => new Map(map).set(key, open))}>
                                     {renderContent(message)}
                                 </ClampedBody>

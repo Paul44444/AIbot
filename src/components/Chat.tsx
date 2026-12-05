@@ -224,6 +224,7 @@ function ChatTranscript({
                             onAsk,
                             filePreviews,
                             nodeEdits,
+                            openLatest,
                         }: {
     messages: Message[];
     loading: boolean;
@@ -246,6 +247,8 @@ function ChatTranscript({
     filePreviews: Record<string, string>;
     /** Moving and deleting nodes in the tree view. */
     nodeEdits: NodeEdits;
+    /** False for a saved conversation that was opened: nothing in it is being written. */
+    openLatest: boolean;
 }) {
     const [wordInfo, setWordInfo] = useState<WordInfo | null>(null);
     const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -342,6 +345,7 @@ function ChatTranscript({
                         onCancelBranch={onCancelBranch}
                         onAsk={onAsk}
                         {...nodeEdits}
+                        openLatest={openLatest}
                         footer={footer}
                     />
                 ) : (
@@ -2702,6 +2706,7 @@ ${topicGuidance}
                 onAsk={(text) => void sendMessage(text)}
                 filePreviews={pendingPreviews}
                 nodeEdits={nodeEdits}
+                openLatest={!loadedMessages}
             />
 
             {(gapWordsLoading || gapWordsError || gapWords.length > 0) && (
