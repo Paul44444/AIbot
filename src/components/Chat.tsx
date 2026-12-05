@@ -2160,6 +2160,9 @@ ${topicGuidance}
         onMoveNode: (key, pos) => editShownMessages((list) => list.map((message) => message.id === key ? { ...message, pos } : message)),
         onDeleteNode: (key, children, parent) => {
             if (branchFromRef.current === key) cancelBranch();
+            // The characters forget it too (a saved conversation that is only being read has no one listening yet).
+            const deleted = displayedMessages.find((message, index) => messageKey(message, index) === key);
+            if (deleted && !loadedMessages) groupRef.current?.forget(deleted.diagram ? `(sketch on the whiteboard: ${deleted.diagram.title})` : deleted.content);
             // Replies to the deleted node stay, hanging from the node above it.
             editShownMessages((list) => list
                 .filter((message) => message.id !== key)

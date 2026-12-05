@@ -393,6 +393,37 @@ export class GroupConversation {
         });
     }
 
+    /**
+     * The user deleted a node: it leaves what the text models are given (their history is built from
+     * these lines on every request), and the voice characters, whose history the server keeps, are told
+     * to treat it as never said.
+     */
+    forget(text: string) {
+        const squeeze = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+        const wanted = squeeze(text).slice(0, 160);
+        if (!wanted) return;
+        let index = -1;
+        for (let at = this.lines.length - 1; at >= 0; at--) {
+            const line = squeeze(this.lines[at].text);
+            if (line.startsWith(wanted) || (line.length >= 20 && wanted.startsWith(line.slice(0, 160)))) {
+                index = at;
+                break;
+            }
+        }
+        if (index >= 0) {
+            this.lines.splice(index, 1);
+            // What was placed after the removed line moves up with it.
+            for (const items of this.toolItems.values()) for (const entry of items) if (entry.at > index) entry.at--;
+            for (const note of this.focusNotes) if (note.at > index) note.at--;
+        }
+        if (this.patients) return;
+        const shown = text.replace(/\s+/g, " ").trim().slice(0, 300);
+        for (const id of this.ready.keys()) {
+            this.inject(id, `[The user deleted this part of the conversation: "${shown}${text.length > 300 ? "…" : ""}". `
+                + "Treat it as never said: don't use it, refer to it or bring it up again.]");
+        }
+    }
+
     /** The user moved to another point of the conversation (a branch); everyone is told. */
     noteFocus(text: string) {
         if (this.patients) return;
