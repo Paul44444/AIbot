@@ -11,6 +11,10 @@ import "./ConversationTree.css";
 const NODE_WIDTH = 300;
 const LAYOUT = { width: NODE_WIDTH, gapX: 44, gapY: 14, drop: 26 };
 const GHOST = "__branchPreview";
+/** While a character works (thinks, writes a file …): a node below the newest one says so. */
+const WORK = "__working";
+
+export type TreeWork = { name: string; color?: string; text: string; since: number };
 const MIN_WIDTH = 220;
 const MAX_WIDTH = 900;
 /** Empty room beyond the last nodes, so the view can be moved past them (and a preview below the last node is seen). */
@@ -30,6 +34,7 @@ export default function ConversationTree({
     onResetLayout,
     onResizeNode,
     onAskAgain,
+    working = null,
     openLatest = true,
     footer,
 }: {
@@ -54,6 +59,8 @@ export default function ConversationTree({
     onResizeNode?: (key: string, width: number | null) => void;
     /** Answers the user's newest question again (shown when nothing answers it yet). */
     onAskAgain?: (key: string) => void;
+    /** Who is working on what right now, shown in a node below the newest one. */
+    working?: TreeWork | null;
     /** In a live conversation the newest answer stays unfolded (it is still being written or read). */
     openLatest?: boolean;
     footer?: ReactNode;
@@ -68,9 +75,12 @@ export default function ConversationTree({
     const lastKey = messages.length ? messageKey(messages[messages.length - 1], messages.length - 1) : null;
     const composing = branching || (composeLatest && Boolean(lastKey));
     const ghostParent = branching ? branchFrom : composing ? lastKey : preview;
-    const shown = useMemo(() => ghostParent
-        ? [...messages, { id: GHOST, role: "user", content: "", parentId: ghostParent } as Message]
-        : messages, [messages, ghostParent]);
+    const showWork = Boolean(working && lastKey);
+    const shown = useMemo(() => [
+        ...messages,
+        ...(showWork ? [{ id: WORK, role: "assistant", content: "", parentId: lastKey } as Message] : []),
+        ...(ghostParent ? [{ id: GHOST, role: "user", content: "", parentId: ghostParent } as Message] : []),
+    ], [messages, ghostParent, showWork, lastKey]);
     const tree = useMemo(() => buildTree(shown), [shown]);
     const [heights, setHeights] = useState(() => new Map<string, number>());
     const [unfolded, setUnfolded] = useState(() => new Set<string>());
@@ -113,7 +123,7 @@ export default function ConversationTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [layout, tree, dragging, heights, resizing]);
     const hasManual = messages.some((message) => message.pos);
-    const latest = tree.order.filter((key) => key !== GHOST).at(-1) ?? null;
+    const latest = tree.order.filter((key) => key !== GHOST && key !== WORK).at(-1) ?? null;
     const current = branchFrom && tree.items.has(branchFrom) ? branchFrom : latest;
 
     // Blocks are measured after they render (text decides their height), then placed again.
@@ -141,6 +151,13 @@ export default function ConversationTree({
 
     // Keeps the place where the conversation goes on in view, once the blocks are measured.
     const lastShown = useRef<string | null>(null);
+    // When a character starts working, its node comes into view (once per piece of work).
+    const shownWork = useRef<number | null>(null);
+    useLayoutEffect(() => {
+        if (!working || shownWork.current === working.since || !heights.has(WORK)) return;
+        shownWork.current = working.since;
+        nodeRefs.current.get(WORK)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [working, heights]);
     // While a question is being typed into a branch, that box is the place.
     const focusKey = composing ? GHOST : current;
     useLayoutEffect(() => {
@@ -256,6 +273,12 @@ export default function ConversationTree({
             <div className="convTreeCanvas" style={{ width: view.width + ROOM.right, height: view.height + ROOM.bottom }}>
                 <svg className="convTreeEdges" width={view.width + ROOM.right} height={view.height + ROOM.bottom} aria-hidden="true">
                     {layout.edges.map(({ from, to, branch }) => {
+                        if (to === WORK && !branch) {
+                            const a = view.placed.get(from);
+                            const b = view.placed.get(to);
+                            if (!a || !b) return null;
+                            return <path key={to} d={`M${a.x + 22},${a.y + (heights.get(from) ?? 72)} V${b.y}`} className="convTreeEdge isGhost" />;
+                        }
                         const a = view.placed.get(from);
                         const b = view.placed.get(to);
                         if (!a || !b) return null;
@@ -269,7 +292,7 @@ export default function ConversationTree({
                             const y2 = b.y;
                             const bend = Math.max(24, Math.abs(y2 - y1) / 2);
                             return <path key={to} d={`M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`}
-                                className={`convTreeEdge${branch ? " isBranch" : ""}${to === GHOST ? " isGhost" : ""}`} />;
+                                className={`convTreeEdge${branch ? " isBranch" : ""}${to === GHOST || to === WORK ? " isGhost" : ""}`} />;
                         }
                         if (!branch && !moved) {
                             const x = a.x + 22;
@@ -299,6 +322,14 @@ export default function ConversationTree({
                             </div>
                         );
                     }
+                    if (key === WORK && working) {
+                        return (
+                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else { const gone = nodeRefs.current.get(key); if (gone) resizeObserver.current?.unobserve(gone); nodeRefs.current.delete(key); } }}
+                                className="convTreeNode convTreeWork" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }} role="status">
+                                <WorkNode work={working} />
+                            </div>
+                        );
+                    }
                     if (key === GHOST) {
                         return (
                             <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else { const gone = nodeRefs.current.get(key); if (gone) resizeObserver.current?.unobserve(gone); nodeRefs.current.delete(key); } }}
@@ -312,7 +343,7 @@ export default function ConversationTree({
                     const isUser = message.role === "user";
                     const fold = isUser && !message.diagram ? firstWords(message.content) : null;
                     const folded = Boolean(fold?.folded) && !unfolded.has(key);
-                    const forks = item.children.filter((child) => child !== GHOST).length - 1;
+                    const forks = item.children.filter((child) => child !== GHOST && child !== WORK).length - 1;
                     const isCurrent = key === current;
                     return (
                         <div
@@ -372,10 +403,10 @@ export default function ConversationTree({
                             </div>
                             {confirmDelete === key && onDeleteNode && (
                                 <div className="convTreeConfirm" role="alertdialog" aria-label="Delete this node?">
-                                    <span>Delete this node?{item.children.some((child) => child !== GHOST) ? " Its replies stay and hang from the node above." : ""}</span>
+                                    <span>Delete this node?{item.children.some((child) => child !== GHOST && child !== WORK) ? " Its replies stay and hang from the node above." : ""}</span>
                                     <button type="button" className="isDanger" autoFocus onClick={() => {
                                         setConfirmDelete(null);
-                                        onDeleteNode(key, item.children.filter((child) => child !== GHOST), item.parent);
+                                        onDeleteNode(key, item.children.filter((child) => child !== GHOST && child !== WORK), item.parent);
                                     }}>Delete</button>
                                     <button type="button" onClick={() => setConfirmDelete(null)}>Cancel</button>
                                 </div>
@@ -472,6 +503,24 @@ function ClampedBody({ clamp, open, onToggle, children }: { clamp: boolean; open
                     {open ? "Show less" : "Show more"}
                 </button>
             )}
+        </div>
+    );
+}
+
+/** What a character is doing right now, with a running clock. */
+function WorkNode({ work }: { work: TreeWork }) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    const seconds = Math.max(0, Math.round((now - work.since) / 1000));
+    return (
+        <div className="convTreeWorkLine">
+            <span className="convTreeSpinner" aria-hidden="true" />
+            <span>
+                <strong style={work.color ? { color: work.color } : undefined}>{work.name}</strong> {work.text} · {seconds} s
+            </span>
         </div>
     );
 }

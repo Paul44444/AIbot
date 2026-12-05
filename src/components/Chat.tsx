@@ -201,6 +201,15 @@ function ActivityLine({ activity }: { activity: BrainActivity }) {
     );
 }
 
+/** What the user sees while a character's tool call is being written and run. */
+const TOOL_WORK: Record<string, string> = {
+    create_file: "is writing a file…",
+    read_attachment: "is reading an attached file…",
+    search_history: "is looking through earlier conversations…",
+    recall: "is opening an earlier conversation…",
+    draw_diagram: "is sketching…",
+};
+
 type NodeEdits = {
     onMoveNode: (key: string, pos: { x: number; y: number; relative?: boolean }) => void;
     onDeleteNode: (key: string, children: string[], parent: string | null) => void;
@@ -228,6 +237,7 @@ function ChatTranscript({
                             filePreviews,
                             nodeEdits,
                             openLatest,
+                            working,
                         }: {
     messages: Message[];
     loading: boolean;
@@ -252,6 +262,8 @@ function ChatTranscript({
     nodeEdits: NodeEdits;
     /** False for a saved conversation that was opened: nothing in it is being written. */
     openLatest: boolean;
+    /** Who is working on what (thinking, writing a file …). */
+    working: TreeWork | null;
 }) {
     const [wordInfo, setWordInfo] = useState<WordInfo | null>(null);
     const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -312,6 +324,12 @@ function ChatTranscript({
     const footer = <>
         {loading && <div>Thinking...</div>}
         {activity && <ActivityLine key={`${activity.id}-${activity.since}`} activity={activity} />}
+        {!activity && working && (
+            <div className="transcriptActivity" role="status">
+                <LoaderCircle className="speechPreparingIcon" size={16} aria-hidden="true" />
+                <div><span><strong style={{ color: working.color }}>{working.name}</strong> {working.text}</span></div>
+            </div>
+        )}
     </>;
 
     return (
@@ -349,6 +367,7 @@ function ChatTranscript({
                         onAsk={onAsk}
                         {...nodeEdits}
                         openLatest={openLatest}
+                        working={working}
                         footer={footer}
                     />
                 ) : (
@@ -1134,7 +1153,7 @@ function detectExpression(text: string) {
 }
 
 import type { ChatMessage } from "../data/exampleConversations";
-import ConversationTree from "./ConversationTree";
+import ConversationTree, { type TreeWork } from "./ConversationTree";
 import AttachmentChips from "./AttachmentChips";
 import { aiAttachmentOf, describeForAi, formatSize, prepareAttachment, storeAttachment, type Attachment, type PreparedAttachment } from "../data/attachments";
 import { uploadAttachments } from "../data/conversationSync";
@@ -1639,6 +1658,11 @@ export default function Chat({
             return queue.slice(1);
         });
     }, []);
+    // What a character is busy with besides thinking (writing a file, compiling, searching …), for the user to see.
+    const [toolActivity, setToolActivity] = useState<{ id: CharacterId; text: string; since: number } | null>(null);
+    const showWork = (id: CharacterId, text: string) => setToolActivity((current) => ({ id, text, since: current?.id === id ? current.since : Date.now() }));
+    const endWork = (id: CharacterId) => setToolActivity((current) => current?.id === id ? null : current);
+
     /** Keeps a file a character made like an attachment (this browser, then the server). */
     const keepMadeFile = async (blob: Blob, name: string) => {
         const prepared = await prepareAttachment(new File([blob], name, { type: blob.type }));
@@ -1650,6 +1674,7 @@ export default function Chat({
     const createFile = async (call: ComputerCall) => {
         const name = cleanFileName(String(call.args.name ?? "file.txt"));
         const content = String(call.args.content ?? "");
+        showWork(call.id, `is saving ${name}…`);
         if (!content.trim()) return { ok: false, error: "The file is empty; write its whole content." };
         if (content.length > MAX_FILE_CHARS) return { ok: false, error: `Too long (${content.length} characters; at most ${MAX_FILE_CHARS}).` };
         const source = await keepMadeFile(new Blob([content], { type: typeOfFile(name) }), name);
@@ -1666,6 +1691,7 @@ export default function Chat({
             if (answer === "always") alwaysAllowedRef.current.add("compile_latex");
             if (answer === "deny") return { ok: true, file: name, compiled: false, note: "The user declined compiling it on their computer." };
         }
+        showWork(call.id, `is compiling ${name} on your computer…`);
         const compiled = await compileLatex(name, content);
         if (!compiled.ok) return { ok: true, file: name, compiled: false, error: compiled.error };
         const pdf = await keepMadeFile(compiled.pdf, compiled.pdfName);
@@ -1687,7 +1713,9 @@ export default function Chat({
             if (answer === "always") alwaysAllowedRef.current.add(call.name);
             if (answer === "deny") result = { ok: false, error: "The user declined this." };
         }
+        if (!result) showWork(call.id, `on your computer: ${summary}…`);
         result ??= await runBridgeTool(toolNameForBridge(call.name), call.args);
+        endWork(call.id);
         if (signal.aborted) return;
         setRealtimeMessages((prev) => [...prev, {
             id: crypto.randomUUID(),
@@ -1725,6 +1753,16 @@ export default function Chat({
     // Message id of each character's reply that is still streaming.
     const replyIdsRef = useRef(new Map<CharacterId, string>());
 
+    const historyCall = async (call: ComputerCall): Promise<object> => {
+        if (call.name === "search_history") return searchHistory(call.args, conversationNodeIdRef.current);
+        if (call.name === "read_attachment") return readAttachment(String(call.args.name ?? ""));
+        if (call.name === "create_file") return createFile(call);
+        const { result, sketch } = await recall(call.args.id);
+        // A sketch found again goes back on the whiteboard, ready to be discussed or changed.
+        if (sketch) openSketchRef.current?.(toSketchRef.current!(sketch.message, `${sketch.conversationId}-${sketch.index}`));
+        return result;
+    };
+
     const historySeedRef = useRef<{ speaker: string; text: string; files?: Attachment[] }[] | null>(null);
     /** The conversation as shown, for the characters' read_attachment tool. */
     const shownMessagesRef = useRef<Message[]>([]);
@@ -1739,6 +1777,8 @@ export default function Chat({
         if (read.kind === "image") return { ok: true, name: file.name, note: "A picture; it was shown to you when it was attached. Ask the user to attach it again if you need to see it now." };
         return { ok: true, name: file.name, content: describeForAi(read, 40_000) };
     };
+    // Development only: tests can reach the group (to play a character's tool call).
+    if (import.meta.env.DEV) (window as unknown as { __aibotGroup?: () => GroupConversation | null }).__aibotGroup = () => groupRef.current;
     const ensureGroup = () => {
         if (groupRef.current) return groupRef.current;
         const replyIds = replyIdsRef.current;
@@ -1818,17 +1858,17 @@ export default function Chat({
             },
             onHands: setHands,
             onAddresseeChange: setAddressee,
-            onDiagramRequest: (request) => { void drawDiagram(request); },
+            // The whiteboard shows the sketch being drawn from here on.
+            onDiagramRequest: (request) => { setToolActivity((current) => current?.text === TOOL_WORK.draw_diagram ? null : current); void drawDiagram(request); },
             onComputerCall: (call) => { void handleComputerCall(call); },
             onHistoryCall: async (call) => {
-                if (call.name === "search_history") return searchHistory(call.args, conversationNodeIdRef.current);
-                if (call.name === "read_attachment") return readAttachment(String(call.args.name ?? ""));
-                if (call.name === "create_file") return createFile(call);
-                const { result, sketch } = await recall(call.args.id);
-                // A sketch found again goes back on the whiteboard, ready to be discussed or changed.
-                if (sketch) openSketchRef.current?.(toSketchRef.current!(sketch.message, `${sketch.conversationId}-${sketch.index}`));
-                return result;
+                try {
+                    return await historyCall(call);
+                } finally {
+                    endWork(call.id);
+                }
             },
+            onToolStart: (id, name) => showWork(id, TOOL_WORK[name] ?? "is working…"),
             onConnectionError: (id, error) => {
                 updateOpenRequest((entry) => ({ ...entry, doneAt: Date.now() }));
                 console.error(`${CHARACTER_BY_ID[id].name} could not join:`, error);
@@ -2102,6 +2142,16 @@ ${topicGuidance}
     } = useChatLogic(null, selectedTopic);
 
     const shownLoadedTimeline = useMemo(() => archivedTimeline(loadedTimeline), [loadedTimeline]);
+    // Shown below the newest node: a tool at work first, else what a thinking character is doing.
+    const workingCharacter = toolActivity ? CHARACTER_BY_ID[toolActivity.id] : brainActivity ? CHARACTER_BY_ID[brainActivity.id] : null;
+    const working: TreeWork | null = loadedMessages || !workingCharacter ? null : toolActivity
+        ? { name: workingCharacter.name, color: workingCharacter.color, text: toolActivity.text, since: toolActivity.since }
+        : {
+            name: workingCharacter.name,
+            color: workingCharacter.color,
+            text: brainActivity!.search ? `is searching the web: “${brainActivity!.search}”` : brainActivity!.thought ? `is thinking: ${brainActivity!.thought}` : "is thinking…",
+            since: brainActivity!.since,
+        };
     const displayedMessages = (loadedMessages ?? [...messages, ...realtimeMessages])
         .filter((message) => !(message.role === "user" && message.content.trim() === "..."));
     shownMessagesRef.current = displayedMessages;
@@ -2782,6 +2832,7 @@ ${topicGuidance}
                 filePreviews={pendingPreviews}
                 nodeEdits={nodeEdits}
                 openLatest={!loadedMessages}
+                working={working}
             />
 
             {(gapWordsLoading || gapWordsError || gapWords.length > 0) && (

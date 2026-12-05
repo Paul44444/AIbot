@@ -57,6 +57,8 @@ export type GroupCallbacks = {
     onComputerCall?: (call: ComputerCall) => void;
     /** A character searches or opens the user's past conversations and sketches; returns what they get back. */
     onHistoryCall?: (call: ComputerCall) => object | Promise<object>;
+    /** A character starts using a tool (writing a file, searching …), so the user sees they are busy. */
+    onToolStart?: (id: CharacterId, name: string) => void;
     /** What a character is doing before their answer starts (null once it does), so a long wait is not a blank one. */
     onActivity?: (id: CharacterId, activity: BrainActivity | null) => void;
 };
@@ -701,6 +703,7 @@ export class GroupConversation {
                 onAudioStart: () => this.setSpeaking(id),
                 onAudioDone: () => { if (this.speaking === id) this.setSpeaking(null); },
                 onFunctionCall: (call) => this.handleFunctionCall(id, call),
+                onFunctionCallStart: (name) => this.callbacks.onToolStart?.(id, name),
                 onResponseDone: () => {
                     const waiting = this.afterResponse.get(id) ?? [];
                     this.afterResponse.delete(id);
@@ -1259,6 +1262,7 @@ export class GroupConversation {
                         showActivity();
                     }
                 }
+                if (event.type === "tool_start" && event.name) this.callbacks.onToolStart?.(id, event.name);
                 if (event.type === "call" && event.name && event.callId) {
                     this.toolItems.set(id, [...(this.toolItems.get(id) ?? []), {
                         at: this.lines.length,

@@ -14,6 +14,8 @@ export async function startRealtimeVoiceSession(options?: {
     onMicrophoneReady?: () => void;
     /** The model called one of the session's tools. */
     onFunctionCall?: (call: { name: string; callId: string; arguments: string }) => void;
+    /** A tool call begins (its arguments are still being written). */
+    onFunctionCallStart?: (name: string) => void;
     /** The model's response is over (a new one may be requested now). */
     onResponseDone?: () => void;
     muteRemoteAudio?: boolean;
@@ -126,6 +128,10 @@ export async function startRealtimeVoiceSession(options?: {
 
             if (msg.type === "response.output_audio_transcript.done") {
                 options?.onAssistantTextDone?.();
+            }
+
+            if (msg.type === "response.output_item.added" && msg.item?.type === "function_call" && msg.item.name) {
+                options?.onFunctionCallStart?.(msg.item.name);
             }
 
             if (msg.type === "response.output_item.done" && msg.item?.type === "function_call") {

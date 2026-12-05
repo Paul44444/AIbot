@@ -351,3 +351,22 @@
     cursor: pointer;
 }
 .convTreeAgain:hover { background: rgba(120, 220, 160, 0.25); }
+
+/* A character at work: a node below the newest one. */
+.convTreeWork {
+    border: 1px dashed rgba(156, 200, 255, 0.6);
+    background: rgba(30, 40, 66, 0.9);
+    animation: convTreeGhostIn 140ms ease-out;
+}
+.convTreeWorkLine { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: rgba(255, 255, 255, 0.85); white-space: normal; }
+.convTreeSpinner {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    border: 2px solid rgba(156, 200, 255, 0.3);
+    border-top-color: #9cc8ff;
+    border-radius: 50%;
+    animation: convTreeSpin 0.9s linear infinite;
+}
+@keyframes convTreeSpin { to { transform: rotate(360deg); } }

@@ -380,6 +380,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (event.type === "response.output_item.done" && event.item?.type === "web_search_call" && event.item.action?.query) {
             send(res, { type: "search", text: event.item.action.query });
         }
+        if (event.type === "response.output_item.added" && event.item?.type === "function_call" && event.item.name) {
+            send(res, { type: "tool_start", name: event.item.name });
+        }
         if (event.type === "response.output_item.done" && event.item?.type === "function_call") {
             send(res, { type: "call", name: event.item.name, callId: event.item.call_id, arguments: event.item.arguments ?? "{}" });
         }

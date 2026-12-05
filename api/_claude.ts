@@ -113,6 +113,8 @@ export async function streamClaude(
             // The query of a web search arrives in pieces.
             let query: string | null = null;
             for await (const event of stream) {
+                // A tool's input (a whole file, say) can take a while to write: the user is told at once.
+                if (event.type === "content_block_start" && event.content_block.type === "tool_use") send(res, { type: "tool_start", name: event.content_block.name });
                 if (event.type === "content_block_start" && event.content_block.type === "server_tool_use") {
                     // The query comes either whole with the start of the block or in pieces after it.
                     const start = (event.content_block.input as { query?: string } | undefined)?.query;
