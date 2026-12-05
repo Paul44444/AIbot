@@ -44,7 +44,20 @@ export const RECALL_TOOL = {
     },
 } as const;
 
-export const HISTORY_TOOLS = [SEARCH_HISTORY_TOOL, RECALL_TOOL];
+export const READ_ATTACHMENT_TOOL = {
+    type: "function",
+    name: "read_attachment",
+    description: "Read a file the user attached in this conversation (a PDF, text file, code, picture …) again, "
+        + "for example when the user asks about it later or you no longer have its content. "
+        + "Without a name it lists the files attached in this conversation.",
+    parameters: {
+        type: "object",
+        properties: { name: { type: "string", description: "The file's name, or part of it (empty: list the files)." } },
+        required: ["name"],
+    },
+} as const;
+
+export const HISTORY_TOOLS = [SEARCH_HISTORY_TOOL, RECALL_TOOL, READ_ATTACHMENT_TOOL];
 export const isHistoryTool = (name: string) => HISTORY_TOOLS.some((tool) => tool.name === name);
 
 /** A sketch found again, for the whiteboard. */

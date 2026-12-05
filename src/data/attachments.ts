@@ -130,6 +130,22 @@ export async function prepareAttachment(file: File): Promise<PreparedAttachment>
     return { meta, blob: file, ai };
 }
 
+const forAi = new Map<string, Promise<AiAttachment | null>>();
+/**
+ * What a character gets of a file attached earlier (its text, or the picture), read again from the
+ * stored file: after a reload, or when a character asks for it with read_attachment.
+ */
+export function aiAttachmentOf(meta: Attachment): Promise<AiAttachment | null> {
+    if (!forAi.has(meta.id)) {
+        const read = attachmentBlob(meta)
+            .then((blob) => blob ? prepareAttachment(new File([blob], meta.name, { type: meta.type })).then((prepared) => prepared.ai) : null)
+            .catch(() => null);
+        forAi.set(meta.id, read);
+        void read.then((value) => { if (!value) forAi.delete(meta.id); });
+    }
+    return forAi.get(meta.id)!;
+}
+
 /** The file, from this browser or else from the server (then kept here too). */
 export async function attachmentBlob(meta: Attachment): Promise<Blob | null> {
     const stored = await readStored(meta.id).catch(() => undefined);

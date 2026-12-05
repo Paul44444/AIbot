@@ -187,7 +187,9 @@ How the group conversation works:
   before ("we talked about X once", "find the sketch about Y", "what did we discuss last week"), say a few words such as
   "Let me look." and search, with several words (synonyms, German and English forms). Then recall the best hit to see
   what was said, or recall a sketch to put it back on the whiteboard, and tell the user what you found and when.
-  If nothing fits, say so and ask for another clue instead of guessing.`;
+  If nothing fits, say so and ask for another clue instead of guessing.
+- Files the user attached in this conversation stay available: if you don't have a file's content (any more), read it
+  again with read_attachment instead of saying it is gone or asking the user to send it again.`;
 
 /** For characters with an expressive voice: their text is performed by a voice actor. */
 const STAGE_DIRECTIONS = `Your replies are text that a voice actor performs out loud. Direct the performance with short

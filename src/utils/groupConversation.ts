@@ -5,7 +5,7 @@ import { memoryContext, remember } from "./memory";
 import { recordUsage, type UsageEvent } from "./claudeUsage";
 import { COMPUTER_OFFLINE_NOTE, COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
 import { HISTORY_TOOLS, isHistoryTool } from "./historySearch";
-import { describeForAi, type AiAttachment } from "../data/attachments";
+import { aiAttachmentOf, describeForAi, type AiAttachment } from "../data/attachments";
 import type { Attachment } from "../types/chat";
 import { DEFAULT_PATIENT_STYLE, PATIENT_CASES, datasetPatientInstructions, patientInstructions, patientStyleHeadline, patientStyleInstructions, type DatasetCase, type PatientStyle } from "../data/patients";
 import {
@@ -377,9 +377,20 @@ export class GroupConversation {
     }
 
     /** A saved conversation continues: what was said before, so everyone knows it (not added to the memory again). */
-    seedHistory(lines: { speaker: string; text: string }[]) {
+    seedHistory(lines: { speaker: string; text: string; files?: Attachment[] }[]) {
         if (this.lines.length) return;
-        this.lines = lines.map((line) => ({ speaker: line.speaker, text: line.text.slice(0, 4000) }));
+        this.lines = lines.map((line) => ({
+            speaker: line.speaker,
+            text: line.text.slice(0, 4000) + (line.files?.length ? ` [attached: ${line.files.map((file) => file.name).join(", ")}]` : ""),
+        }));
+        // The files themselves (text of documents, pictures) are read again from where they are kept.
+        lines.forEach((line, index) => {
+            if (!line.files?.length) return;
+            void Promise.all(line.files.map((file) => aiAttachmentOf(file))).then((read) => {
+                const files = read.filter((file): file is AiAttachment => Boolean(file));
+                if (files.length && this.lines[index]) this.lines[index].attachments = files;
+            });
+        });
     }
 
     /** The user moved to another point of the conversation (a branch); everyone is told. */

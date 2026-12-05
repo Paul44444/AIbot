@@ -1134,7 +1134,7 @@ function detectExpression(text: string) {
 import type { ChatMessage } from "../data/exampleConversations";
 import ConversationTree from "./ConversationTree";
 import AttachmentChips from "./AttachmentChips";
-import { prepareAttachment, storeAttachment, type PreparedAttachment } from "../data/attachments";
+import { aiAttachmentOf, describeForAi, formatSize, prepareAttachment, storeAttachment, type Attachment, type PreparedAttachment } from "../data/attachments";
 import { uploadAttachments } from "../data/conversationSync";
 import { firstWords, messageKey } from "../utils/conversationTree";
 
@@ -1686,7 +1686,20 @@ export default function Chat({
     // Message id of each character's reply that is still streaming.
     const replyIdsRef = useRef(new Map<CharacterId, string>());
 
-    const historySeedRef = useRef<{ speaker: string; text: string }[] | null>(null);
+    const historySeedRef = useRef<{ speaker: string; text: string; files?: Attachment[] }[] | null>(null);
+    /** The conversation as shown, for the characters' read_attachment tool. */
+    const shownMessagesRef = useRef<Message[]>([]);
+    const readAttachment = async (name: string) => {
+        const files = shownMessagesRef.current.flatMap((message) => message.attachments ?? []);
+        if (!files.length) return { ok: false, error: "No files were attached in this conversation." };
+        const wanted = name.trim().toLowerCase();
+        const file = wanted ? [...files].reverse().find((candidate) => candidate.name.toLowerCase().includes(wanted)) : undefined;
+        if (!file) return { ok: true, files: files.map((candidate) => ({ name: candidate.name, size: formatSize(candidate.size), ...(candidate.pages ? { pages: candidate.pages } : {}) })) };
+        const read = await aiAttachmentOf(file);
+        if (!read) return { ok: false, error: `${file.name} is not on this computer and the server doesn't have it; ask the user to attach it again.` };
+        if (read.kind === "image") return { ok: true, name: file.name, note: "A picture; it was shown to you when it was attached. Ask the user to attach it again if you need to see it now." };
+        return { ok: true, name: file.name, content: describeForAi(read, 40_000) };
+    };
     const ensureGroup = () => {
         if (groupRef.current) return groupRef.current;
         const replyIds = replyIdsRef.current;
@@ -1770,6 +1783,7 @@ export default function Chat({
             onComputerCall: (call) => { void handleComputerCall(call); },
             onHistoryCall: async (call) => {
                 if (call.name === "search_history") return searchHistory(call.args, conversationNodeIdRef.current);
+                if (call.name === "read_attachment") return readAttachment(String(call.args.name ?? ""));
                 const { result, sketch } = await recall(call.args.id);
                 // A sketch found again goes back on the whiteboard, ready to be discussed or changed.
                 if (sketch) openSketchRef.current?.(toSketchRef.current!(sketch.message, `${sketch.conversationId}-${sketch.index}`));
@@ -2050,6 +2064,7 @@ ${topicGuidance}
     const shownLoadedTimeline = useMemo(() => archivedTimeline(loadedTimeline), [loadedTimeline]);
     const displayedMessages = (loadedMessages ?? [...messages, ...realtimeMessages])
         .filter((message) => !(message.role === "user" && message.content.trim() === "..."));
+    shownMessagesRef.current = displayedMessages;
 
     // Saved conversations change rarely; reread them only when the history changes.
     const [historyVersion, setHistoryVersion] = useState(0);
@@ -2294,6 +2309,7 @@ ${topicGuidance}
         historySeedRef.current = adopted.map((message) => ({
             speaker: message.role === "user" ? "User" : characterBySpeaker(message.speaker)?.name ?? message.speakerName ?? "Assistant",
             text: message.diagram ? `(sketch on the whiteboard: ${message.diagram.title})` : message.content,
+            files: message.attachments,
         }));
         onLoadedMessagesChange?.(null);
         return true;
