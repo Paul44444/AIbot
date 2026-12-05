@@ -217,3 +217,72 @@
     cursor: pointer;
 }
 .convTreeComposerSend:disabled { opacity: 0.4; cursor: default; }
+
+/* Moving nodes by their head, like boxes on a sketch. */
+.convTreeHead.isMovable { cursor: move; touch-action: none; user-select: none; }
+.convTreeNode.isDragging { z-index: 5; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); opacity: 0.96; }
+.convTree:has(.isDragging) { cursor: move; user-select: none; }
+.convTreeReset {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 6;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+    padding: 3px 9px;
+    border: 1px solid rgba(156, 200, 255, 0.5);
+    border-radius: 999px;
+    color: #cfe0ff;
+    background: rgba(20, 23, 37, 0.92);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.convTreeReset:hover { background: rgba(60, 90, 150, 0.6); }
+
+/* Deleting a node: a small bin, shown on hover, then a short question. */
+.convTreeDelete {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-left: -3px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.55);
+    background: none;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease;
+}
+.convTreeNode:hover .convTreeDelete,
+.convTreeDelete:focus-visible { opacity: 1; }
+.convTreeDelete:hover { color: white; background: rgba(255, 110, 110, 0.45); }
+.convTreeConfirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(255, 110, 110, 0.14);
+    font-size: 12.5px;
+}
+.convTreeConfirm span { flex: 1 1 100%; }
+.convTreeConfirm button {
+    padding: 3px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 7px;
+    color: white;
+    background: rgba(255, 255, 255, 0.08);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.convTreeConfirm button.isDanger { border-color: rgba(255, 120, 120, 0.7); background: rgba(220, 70, 70, 0.55); }
+/* Without Ask here (on the latest node) the bin still sits on the right. */
+.convTreeHead strong + .convTreeDelete, .convTreeForks + .convTreeDelete { margin-left: auto; }

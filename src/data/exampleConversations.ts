@@ -10,6 +10,8 @@ export type ChatMessage = {
     /** Set when this message continues an earlier block instead of the one before it (a branch). */
     parentId?: string;
     attachments?: Attachment[];
+    /** Where the user put this node in the tree view (else it is placed automatically). */
+    pos?: { x: number; y: number };
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

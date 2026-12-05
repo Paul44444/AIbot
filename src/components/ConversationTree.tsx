@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CornerDownRight, GitBranch, SendHorizontal, X } from "lucide-react";
+import { CornerDownRight, GitBranch, LayoutGrid, SendHorizontal, Trash2, X } from "lucide-react";
 import type { Message } from "../types/chat";
 import { buildTree, firstWords, layoutTree, messageKey } from "../utils/conversationTree";
 import "./ConversationTree.css";
@@ -20,6 +20,9 @@ export default function ConversationTree({
     onBranch,
     onCancelBranch,
     onAsk,
+    onMoveNode,
+    onDeleteNode,
+    onResetLayout,
     footer,
 }: {
     messages: Message[];
@@ -33,6 +36,12 @@ export default function ConversationTree({
     onCancelBranch: () => void;
     /** A question typed into the block that grows off `branchFrom`. */
     onAsk: (text: string) => void;
+    /** A node dragged by its head to a place of its own. */
+    onMoveNode?: (key: string, pos: { x: number; y: number }) => void;
+    /** Its replies (`children`) then hang from `parent`. */
+    onDeleteNode?: (key: string, children: string[], parent: string | null) => void;
+    /** Back to the automatic layout. */
+    onResetLayout?: () => void;
     footer?: ReactNode;
 }) {
     // While "Ask here" is hovered, a placeholder shows where the branch would grow.
@@ -49,6 +58,30 @@ export default function ConversationTree({
     const [unfolded, setUnfolded] = useState(() => new Set<string>());
     const nodeRefs = useRef(new Map<string, HTMLDivElement>());
     const layout = useMemo(() => layoutTree(tree, heights, { ...LAYOUT, placeLast: GHOST }), [tree, heights]);
+    // Nodes the user moved keep their place; the box for a question follows a moved node.
+    const [dragging, setDragging] = useState<{ key: string; x: number; y: number } | null>(null);
+    const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+    const manual = (key: string) => dragging?.key === key || Boolean(tree.items.get(key)?.message.pos);
+    const view = useMemo(() => {
+        const placed = new Map(layout.placed);
+        for (const [key, item] of tree.items) {
+            const pos = dragging?.key === key ? dragging : item.message.pos;
+            if (pos) placed.set(key, { x: pos.x, y: pos.y, column: placed.get(key)?.column ?? 0 });
+        }
+        const ghost = tree.items.get(GHOST);
+        const anchorSpot = ghost?.parent ? placed.get(ghost.parent) : undefined;
+        if (ghost?.parent && anchorSpot && (dragging?.key === ghost.parent || tree.items.get(ghost.parent)?.message.pos)) {
+            placed.set(GHOST, { x: anchorSpot.x + LAYOUT.width + LAYOUT.gapX, y: anchorSpot.y + LAYOUT.drop, column: -1 });
+        }
+        let width = layout.width;
+        let height = layout.height;
+        for (const [key, spot] of placed) {
+            width = Math.max(width, spot.x + NODE_WIDTH);
+            height = Math.max(height, spot.y + (heights.get(key) ?? 72));
+        }
+        return { placed, width, height };
+    }, [layout, tree, dragging, heights]);
+    const hasManual = messages.some((message) => message.pos);
     const latest = tree.order.filter((key) => key !== GHOST).at(-1) ?? null;
     const current = branchFrom && tree.items.has(branchFrom) ? branchFrom : latest;
 
@@ -113,17 +146,65 @@ export default function ConversationTree({
         element.addEventListener("pointercancel", end);
     };
 
+    // Dragging a node by its head moves it, like a box on a sketch.
+    const startDrag = (event: ReactPointerEvent<HTMLDivElement>, key: string) => {
+        if (!onMoveNode || event.button !== 0 || (event.target as Element).closest("button, a, input, textarea")) return;
+        const spot = view.placed.get(key);
+        if (!spot) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const start = { x: event.clientX, y: event.clientY, left: spot.x, top: spot.y };
+        const element = event.currentTarget;
+        element.setPointerCapture(event.pointerId);
+        let last = { key, x: spot.x, y: spot.y };
+        let moved = false;
+        const move = (moveEvent: PointerEvent) => {
+            const dx = moveEvent.clientX - start.x;
+            const dy = moveEvent.clientY - start.y;
+            if (!moved && Math.hypot(dx, dy) < 4) return;
+            moved = true;
+            last = { key, x: Math.max(0, Math.round(start.left + dx)), y: Math.max(0, Math.round(start.top + dy)) };
+            setDragging(last);
+        };
+        const end = () => {
+            element.removeEventListener("pointermove", move);
+            element.removeEventListener("pointerup", end);
+            element.removeEventListener("pointercancel", end);
+            if (moved) onMoveNode(key, { x: last.x, y: last.y });
+            setDragging(null);
+        };
+        element.addEventListener("pointermove", move);
+        element.addEventListener("pointerup", end);
+        element.addEventListener("pointercancel", end);
+    };
+
     return (
         <div className={`convTree${panning ? " isPanning" : ""}`} onPointerDown={startPan}
             onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
-            <div className="convTreeCanvas" style={{ width: layout.width, height: layout.height + 8 }}>
-                <svg className="convTreeEdges" width={layout.width} height={layout.height + 8} aria-hidden="true">
+            {hasManual && onResetLayout && (
+                <button type="button" className="convTreeReset" onClick={onResetLayout} title="Place all nodes automatically again">
+                    <LayoutGrid size={14} aria-hidden="true" /> Auto layout
+                </button>
+            )}
+            <div className="convTreeCanvas" style={{ width: view.width, height: view.height + 8 }}>
+                <svg className="convTreeEdges" width={view.width} height={view.height + 8} aria-hidden="true">
                     {layout.edges.map(({ from, to, branch }) => {
-                        const a = layout.placed.get(from);
-                        const b = layout.placed.get(to);
+                        const a = view.placed.get(from);
+                        const b = view.placed.get(to);
                         if (!a || !b) return null;
                         const ha = heights.get(from) ?? 72;
-                        if (!branch) {
+                        const moved = manual(from) || manual(to) || (to === GHOST && manual(from));
+                        if (moved && b.x < a.x + NODE_WIDTH * 0.6) {
+                            // A moved node below (or above) the one it answers: a soft curve from bottom to top.
+                            const x1 = a.x + 22;
+                            const y1 = a.y + ha;
+                            const x2 = b.x + 22;
+                            const y2 = b.y;
+                            const bend = Math.max(24, Math.abs(y2 - y1) / 2);
+                            return <path key={to} d={`M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`}
+                                className={`convTreeEdge${branch ? " isBranch" : ""}${to === GHOST ? " isGhost" : ""}`} />;
+                        }
+                        if (!branch && !moved) {
                             const x = a.x + 22;
                             return <path key={to} d={`M${x},${a.y + ha} V${b.y}`} className="convTreeEdge" />;
                         }
@@ -138,7 +219,7 @@ export default function ConversationTree({
                 </svg>
                 {tree.order.map((key) => {
                     const item = tree.items.get(key)!;
-                    const spot = layout.placed.get(key);
+                    const spot = view.placed.get(key);
                     if (key === GHOST && composing) {
                         return (
                             <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
@@ -170,11 +251,12 @@ export default function ConversationTree({
                                 if (element) nodeRefs.current.set(key, element);
                                 else nodeRefs.current.delete(key);
                             }}
-                            className={`convTreeNode convTreeNode-${message.role}${tree.main.has(key) ? "" : " isBranch"}${isCurrent ? " isCurrent" : ""}`}
+                            className={`convTreeNode convTreeNode-${message.role}${tree.main.has(key) ? "" : " isBranch"}${isCurrent ? " isCurrent" : ""}${dragging?.key === key ? " isDragging" : ""}`}
                             style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }}
                             data-message-id={message.id}
                         >
-                            <div className="convTreeHead">
+                            <div className={`convTreeHead${onMoveNode ? " isMovable" : ""}`} onPointerDown={(event) => startDrag(event, key)}
+                                title={onMoveNode ? "Drag to move this node" : undefined}>
                                 <strong style={speaker.color ? { color: speaker.color } : undefined}>{speaker.name}</strong>
                                 {forks > 0 && (
                                     <span className="convTreeForks" title={`${forks} ${forks === 1 ? "branch" : "branches"} start here`}>
@@ -192,7 +274,21 @@ export default function ConversationTree({
                                             <CornerDownRight size={13} aria-hidden="true" /> Ask here
                                         </button>
                                     ))}
+                                {onDeleteNode && (
+                                    <button type="button" className="convTreeDelete" onClick={() => setConfirmDelete(key)}
+                                        aria-label="Delete this node" title="Delete this node"><Trash2 size={13} /></button>
+                                )}
                             </div>
+                            {confirmDelete === key && onDeleteNode && (
+                                <div className="convTreeConfirm" role="alertdialog" aria-label="Delete this node?">
+                                    <span>Delete this node?{item.children.some((child) => child !== GHOST) ? " Its replies stay and hang from the node above." : ""}</span>
+                                    <button type="button" className="isDanger" autoFocus onClick={() => {
+                                        setConfirmDelete(null);
+                                        onDeleteNode(key, item.children.filter((child) => child !== GHOST), item.parent);
+                                    }}>Delete</button>
+                                    <button type="button" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                                </div>
+                            )}
                             {fold?.folded ? (
                                 <button type="button" className="convTreeFold" onClick={() => toggle(key)} aria-expanded={!folded}
                                     title={folded ? "Show the whole text" : "Fold"}>

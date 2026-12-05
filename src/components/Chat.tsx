@@ -201,6 +201,12 @@ function ActivityLine({ activity }: { activity: BrainActivity }) {
     );
 }
 
+type NodeEdits = {
+    onMoveNode: (key: string, pos: { x: number; y: number }) => void;
+    onDeleteNode: (key: string, children: string[], parent: string | null) => void;
+    onResetLayout: () => void;
+};
+
 function ChatTranscript({
                             messages,
                             loading,
@@ -217,6 +223,7 @@ function ChatTranscript({
                             onCancelBranch,
                             onAsk,
                             filePreviews,
+                            nodeEdits,
                         }: {
     messages: Message[];
     loading: boolean;
@@ -237,6 +244,8 @@ function ChatTranscript({
     onAsk: (text: string) => void;
     /** Pictures just sent, before they are stored. */
     filePreviews: Record<string, string>;
+    /** Moving and deleting nodes in the tree view. */
+    nodeEdits: NodeEdits;
 }) {
     const [wordInfo, setWordInfo] = useState<WordInfo | null>(null);
     const [lookupWord, setLookupWord] = useState<string | null>(null);
@@ -332,6 +341,7 @@ function ChatTranscript({
                         onBranch={onBranch}
                         onCancelBranch={onCancelBranch}
                         onAsk={onAsk}
+                        {...nodeEdits}
                         footer={footer}
                     />
                 ) : (
@@ -1121,7 +1131,7 @@ import ConversationTree from "./ConversationTree";
 import AttachmentChips from "./AttachmentChips";
 import { prepareAttachment, storeAttachment, type PreparedAttachment } from "../data/attachments";
 import { uploadAttachments } from "../data/conversationSync";
-import { firstWords } from "../utils/conversationTree";
+import { firstWords, messageKey } from "../utils/conversationTree";
 
 type TranscriptView = "list" | "tree";
 const TRANSCRIPT_VIEW_KEY = "transcriptView";
@@ -2099,6 +2109,51 @@ ${topicGuidance}
     };
 
     /** Keeps the user's edited version: updates their own earlier version, or adds it next to the original. */
+    /**
+     * Changes the nodes of the conversation shown and keeps the change: in the saved conversation
+     * when one is open, else in the live one. Nodes get their tree key as id first, so keys stay put.
+     */
+    const editShownMessages = (edit: (list: Message[]) => Message[]) => {
+        const keyed = <T extends Message | ChatMessage>(list: T[], offset = 0): T[] => {
+            let shown = offset;
+            return list.map((message) => {
+                const hidden = message.role === "user" && message.content.trim() === "...";
+                const index = shown;
+                if (!hidden) shown++;
+                return message.id || hidden ? message : { ...message, id: messageKey(message, index) };
+            });
+        };
+        if (loadedMessages) {
+            onLoadedMessagesChange?.(edit(keyed(loadedMessages)) as ChatMessage[]);
+            if (loadedConversationId) updateStoredMessages(loadedConversationId, (stored) => edit(keyed(stored)) as ChatMessage[]);
+            return;
+        }
+        const offset = messages.filter((message) => !(message.role === "user" && message.content.trim() === "...")).length;
+        const next = edit(keyed(realtimeMessages, offset));
+        setRealtimeMessages(next);
+        const live = [...messages, ...next].filter((message): message is ChatMessage =>
+            (message.role === "user" || message.role === "assistant") && message.content.trim() !== "...");
+        upsertConversationNode(conversationNodeIdRef.current, live, timelineRef.current);
+        lastSavedMessageCountRef.current = live.length;
+    };
+    const nodeEdits: NodeEdits = {
+        onMoveNode: (key, pos) => editShownMessages((list) => list.map((message) => message.id === key ? { ...message, pos } : message)),
+        onDeleteNode: (key, children, parent) => {
+            if (branchFromRef.current === key) cancelBranch();
+            // Replies to the deleted node stay, hanging from the node above it.
+            editShownMessages((list) => list
+                .filter((message) => message.id !== key)
+                .map((message) => message.id && children.includes(message.id)
+                    ? { ...message, parentId: parent ?? undefined }
+                    : message));
+        },
+        onResetLayout: () => editShownMessages((list) => list.map((message) => {
+            if (!message.pos) return message;
+            const { pos: _pos, ...rest } = message;
+            return rest;
+        })),
+    };
+
     const saveSketch = (spec: DiagramSpec) => {
         const key = diagram?.key;
         const own = key !== undefined && diagram?.artistName === "You";
@@ -2646,6 +2701,7 @@ ${topicGuidance}
                 onCancelBranch={cancelBranch}
                 onAsk={(text) => void sendMessage(text)}
                 filePreviews={pendingPreviews}
+                nodeEdits={nodeEdits}
             />
 
             {(gapWordsLoading || gapWordsError || gapWords.length > 0) && (
