@@ -39,7 +39,7 @@ export default function ConversationTree({
     /** A question typed into the block that grows off `branchFrom`. */
     onAsk: (text: string) => void;
     /** A node dragged by its head to a place of its own. */
-    onMoveNode?: (key: string, pos: { x: number; y: number }) => void;
+    onMoveNode?: (key: string, pos: { x: number; y: number; relative?: boolean }) => void;
     /** Its replies (`children`) then hang from `parent`. */
     onDeleteNode?: (key: string, children: string[], parent: string | null) => void;
     /** Back to the automatic layout. */
@@ -75,8 +75,13 @@ export default function ConversationTree({
     const view = useMemo(() => {
         const placed = new Map(layout.placed);
         for (const [key, item] of tree.items) {
+            const auto = layout.placed.get(key);
             const pos = dragging?.key === key ? dragging : item.message.pos;
-            if (pos) placed.set(key, { x: pos.x, y: pos.y, column: placed.get(key)?.column ?? 0 });
+            if (!pos) continue;
+            // Older saves hold a fixed place; newer ones the shift from the automatic place.
+            const x = "relative" in pos && pos.relative ? (auto?.x ?? 0) + pos.x : pos.x;
+            const y = "relative" in pos && pos.relative ? (auto?.y ?? 0) + pos.y : pos.y;
+            placed.set(key, { x: Math.max(0, x), y: Math.max(0, y), column: auto?.column ?? 0 });
         }
         const ghost = tree.items.get(GHOST);
         const anchorSpot = ghost?.parent ? placed.get(ghost.parent) : undefined;
@@ -179,7 +184,8 @@ export default function ConversationTree({
         const move = (moveEvent: PointerEvent) => {
             const dx = moveEvent.clientX - start.x;
             const dy = moveEvent.clientY - start.y;
-            if (!moved && Math.hypot(dx, dy) < 4) return;
+            // A click on the head (or a slightly shaky one) doesn't move the node.
+            if (!moved && Math.hypot(dx, dy) < 10) return;
             moved = true;
             last = { key, x: Math.max(0, Math.round(start.left + dx)), y: Math.max(0, Math.round(start.top + dy)) };
             setDragging(last);
@@ -188,7 +194,8 @@ export default function ConversationTree({
             element.removeEventListener("pointermove", move);
             element.removeEventListener("pointerup", end);
             element.removeEventListener("pointercancel", end);
-            if (moved) onMoveNode(key, { x: last.x, y: last.y });
+            const auto = layout.placed.get(key);
+            if (moved) onMoveNode(key, auto ? { x: last.x - auto.x, y: last.y - auto.y, relative: true } : { x: last.x, y: last.y });
             setDragging(null);
         };
         element.addEventListener("pointermove", move);

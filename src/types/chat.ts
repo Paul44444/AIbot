@@ -24,8 +24,9 @@ export interface Message {
     /** Set when this message continues an earlier block instead of the one before it (a branch). */
     parentId?: string;
     attachments?: Attachment[];
-    /** Where the user put this node in the tree view (else it is placed automatically). */
-    pos?: { x: number; y: number };
+    /** Where the user put this node in the tree view (else it is placed automatically); `relative`:
+     * x/y are the shift from its automatic place, so it moves along when the nodes above it grow. */
+    pos?: { x: number; y: number; relative?: boolean };
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

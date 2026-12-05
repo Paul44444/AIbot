@@ -202,7 +202,7 @@ function ActivityLine({ activity }: { activity: BrainActivity }) {
 }
 
 type NodeEdits = {
-    onMoveNode: (key: string, pos: { x: number; y: number }) => void;
+    onMoveNode: (key: string, pos: { x: number; y: number; relative?: boolean }) => void;
     onDeleteNode: (key: string, children: string[], parent: string | null) => void;
     onResetLayout: () => void;
 };
