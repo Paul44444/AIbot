@@ -51,8 +51,12 @@ export default function ConversationTree({
     // After "Ask here", the same place holds a box to type the question into.
     const [preview, setPreview] = useState<string | null>(null);
     // While a question is being typed, hovering elsewhere doesn't move (and empty) the box.
-    const composing = Boolean(branchFrom && messages.some((message, index) => messageKey(message, index) === branchFrom));
-    const ghostParent = composing ? branchFrom : preview;
+    const branching = Boolean(branchFrom && messages.some((message, index) => messageKey(message, index) === branchFrom));
+    // "Ask here" at the newest node: the box opens right below it and the conversation simply goes on.
+    const [composeLatest, setComposeLatest] = useState(false);
+    const lastKey = messages.length ? messageKey(messages[messages.length - 1], messages.length - 1) : null;
+    const composing = branching || (composeLatest && Boolean(lastKey));
+    const ghostParent = branching ? branchFrom : composing ? lastKey : preview;
     const shown = useMemo(() => ghostParent
         ? [...messages, { id: GHOST, role: "user", content: "", parentId: ghostParent } as Message]
         : messages, [messages, ghostParent]);
@@ -122,7 +126,6 @@ export default function ConversationTree({
         return next;
     });
 
-    const anchor = branchFrom ? tree.items.get(branchFrom) : undefined;
 
     // Dragging the empty space (or anything, with the middle button) moves the view, like a map.
     const [panning, setPanning] = useState(false);
@@ -225,12 +228,15 @@ export default function ConversationTree({
                 {tree.order.map((key) => {
                     const item = tree.items.get(key)!;
                     const spot = view.placed.get(key);
+                    const asked = key === GHOST && item.parent ? tree.items.get(item.parent) : undefined;
                     if (key === GHOST && composing) {
                         return (
                             <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
                                 className="convTreeNode convTreeComposer" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }}>
-                                <TreeComposer onAsk={onAsk} onCancel={onCancelBranch}
-                                    about={anchor ? `${speakerOf(anchor.message).name}: “${firstWords(anchor.message.content, 8, 60).short}…”` : ""} />
+                                <TreeComposer
+                                    onAsk={(text) => { setComposeLatest(false); onAsk(text); }}
+                                    onCancel={() => { if (branching) onCancelBranch(); else setComposeLatest(false); }}
+                                    about={asked ? `${speakerOf(asked.message).name}: “${firstWords(asked.message.content, 8, 60).short}…”` : ""} />
                             </div>
                         );
                     }
@@ -238,7 +244,7 @@ export default function ConversationTree({
                         return (
                             <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
                                 className="convTreeNode convTreeGhost" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }} aria-hidden="true">
-                                <CornerDownRight size={15} /> Your question branches off here
+                                <CornerDownRight size={15} /> {item.parent === latest ? "Your question goes here" : "Your question branches off here"}
                             </div>
                         );
                     }
@@ -268,14 +274,25 @@ export default function ConversationTree({
                                         <GitBranch size={12} aria-hidden="true" /> {forks}
                                     </span>
                                 )}
-                                {canBranch && message.id && (isCurrent
-                                    ? <span className="convTreeHere">{branchFrom ? "Next question goes here" : "Latest"}</span>
+                                {canBranch && (message.id || key === latest) && (isCurrent && branchFrom
+                                    ? <span className="convTreeHere">Next question goes here</span>
+                                    : composing && !branching && key === latest ? <span className="convTreeHere">Latest</span>
                                     : (
                                         <button type="button" className="convTreeAsk"
-                                            onClick={() => { setPreview(null); onBranch(key); }}
+                                            onClick={() => {
+                                                setPreview(null);
+                                                if (key === latest) {
+                                                    // The newest node: no branch, just the box right below it.
+                                                    if (branchFrom) onCancelBranch();
+                                                    setComposeLatest(true);
+                                                } else {
+                                                    setComposeLatest(false);
+                                                    onBranch(key);
+                                                }
+                                            }}
                                             onMouseEnter={() => setPreview(key)} onMouseLeave={() => setPreview(null)}
                                             onFocus={() => setPreview(key)} onBlur={() => setPreview(null)}
-                                            title="Ask about this block: the answer branches off here">
+                                            title={key === latest ? "Ask here: the conversation goes on below" : "Ask about this block: the answer branches off here"}>
                                             <CornerDownRight size={13} aria-hidden="true" /> Ask here
                                         </button>
                                     ))}
