@@ -556,6 +556,35 @@ export class GroupConversation {
 
     /** Sends a typed message; `shown` is what the transcript shows when that differs from what the character reads. */
     /** What the user typed, with any attached files: pictures are shown to the character, documents read. */
+    /**
+     * The user's last question is answered again (after they deleted the answer or changed what came
+     * before): it is not added to the conversation a second time.
+     */
+    async askAgain(text: string, files: Attachment[] = []) {
+        const target = addressedCharacter(text) ?? this.addressee;
+        this.interruptAll();
+        this.callbacks.onHands([]);
+        await this.setAddressee(target);
+        const attachments = (await Promise.all(files.map((file) => aiAttachmentOf(file)))).filter((file): file is AiAttachment => Boolean(file));
+        const squeeze = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+        const last = this.lines.at(-1);
+        if (last && last.speaker.startsWith("User") && squeeze(last.text).startsWith(squeeze(text).slice(0, 160))) {
+            if (attachments.length) last.attachments = attachments;
+        } else {
+            this.addLine(`User to ${CHARACTER_BY_ID[target].name}`, text);
+            if (attachments.length) this.lines[this.lines.length - 1].attachments = attachments;
+        }
+        if (this.hasBrain(target)) {
+            void this.think(target, { quick: true });
+            return;
+        }
+        const session = await this.connect(target);
+        this.signal.throwIfAborted();
+        const documents = attachments.filter((file) => file.kind !== "image").map((file) => describeForAi(file, 12_000)).join("\n\n");
+        const pictures = attachments.filter((file) => file.dataUrl).map((file) => file.dataUrl!);
+        sendRealtimeText(session.dc, [`[The user asks this again and wants a fresh answer, from what the conversation is now:]\n${text}`, documents].filter(Boolean).join("\n\n"), pictures);
+    }
+
     async sendText(text: string, shown = text, files: { meta: Attachment; ai: AiAttachment }[] = []) {
         const target = addressedCharacter(text) ?? this.addressee;
         const attachments = files.map((file) => file.ai);

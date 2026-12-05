@@ -206,6 +206,8 @@ type NodeEdits = {
     onDeleteNode: (key: string, children: string[], parent: string | null) => void;
     onResetLayout: () => void;
     onResizeNode: (key: string, width: number | null) => void;
+    /** The newest node is the user's question: it is answered again. */
+    onAskAgain: (key: string) => void;
 };
 
 function ChatTranscript({
@@ -2169,6 +2171,15 @@ ${topicGuidance}
                 .map((message) => message.id && children.includes(message.id)
                     ? { ...message, parentId: parent ?? undefined }
                     : message));
+        },
+        onAskAgain: (key) => {
+            const question = displayedMessages.find((message, index) => messageKey(message, index) === key);
+            if (!question || question.role !== "user") return;
+            continueLoaded();
+            cancelSpeech();
+            primeSpeechPlayback();
+            void ensureGroup().askAgain(question.content, question.attachments ?? [])
+                .catch((error: unknown) => console.error("Could not ask again:", error));
         },
         onResizeNode: (key, width) => editShownMessages((list) => list.map((message) => {
             if (message.id !== key) return message;

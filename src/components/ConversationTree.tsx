@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { CornerDownRight, GitBranch, LayoutGrid, SendHorizontal, Trash2, X } from "lucide-react";
+import { CornerDownRight, GitBranch, LayoutGrid, RotateCcw, SendHorizontal, Trash2, X } from "lucide-react";
 import type { Message } from "../types/chat";
 import { buildTree, firstWords, layoutTree, messageKey } from "../utils/conversationTree";
 import AttachmentChips from "./AttachmentChips";
@@ -29,6 +29,7 @@ export default function ConversationTree({
     onDeleteNode,
     onResetLayout,
     onResizeNode,
+    onAskAgain,
     openLatest = true,
     footer,
 }: {
@@ -51,6 +52,8 @@ export default function ConversationTree({
     onResetLayout?: () => void;
     /** A node dragged wider or narrower by its right edge; null: back to the usual width. */
     onResizeNode?: (key: string, width: number | null) => void;
+    /** Answers the user's newest question again (shown when nothing answers it yet). */
+    onAskAgain?: (key: string) => void;
     /** In a live conversation the newest answer stays unfolded (it is still being written or read). */
     openLatest?: boolean;
     footer?: ReactNode;
@@ -356,6 +359,12 @@ export default function ConversationTree({
                                             <CornerDownRight size={13} aria-hidden="true" /> Ask here
                                         </button>
                                     ))}
+                                {onAskAgain && isUser && key === latest && !composing && (
+                                    <button type="button" className="convTreeAgain" onClick={() => onAskAgain(key)}
+                                        title="Ask this again: a new answer, from the conversation as it is now">
+                                        <RotateCcw size={12} aria-hidden="true" /> Ask again
+                                    </button>
+                                )}
                                 {onDeleteNode && (
                                     <button type="button" className="convTreeDelete" onClick={() => setConfirmDelete(key)}
                                         aria-label="Delete this node" title="Delete this node"><Trash2 size={13} /></button>
