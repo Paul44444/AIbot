@@ -96,9 +96,9 @@ export default function ConversationTree({
     const current = branchFrom && tree.items.has(branchFrom) ? branchFrom : latest;
 
     // Blocks are measured after they render (text decides their height), then placed again.
-    useLayoutEffect(() => {
+    const measure = () => setHeights((current) => {
         let changed = false;
-        const next = new Map(heights);
+        const next = new Map(current);
         for (const [key, element] of nodeRefs.current) {
             const height = element.offsetHeight;
             if (next.get(key) !== height) {
@@ -106,7 +106,16 @@ export default function ConversationTree({
                 changed = true;
             }
         }
-        if (changed) setHeights(next);
+        return changed ? next : current;
+    });
+    useLayoutEffect(measure);
+    // A node also grows on its own (a long answer unfolding, a file chip, a picture or font
+    // arriving): watched, so the nodes below move down instead of being covered.
+    const resizeObserver = useRef<ResizeObserver | null>(null);
+    useEffect(() => () => resizeObserver.current?.disconnect(), []);
+    useLayoutEffect(() => {
+        resizeObserver.current ??= new ResizeObserver(() => measure());
+        for (const element of nodeRefs.current.values()) resizeObserver.current.observe(element);
     });
 
     // Keeps the place where the conversation goes on in view, once the blocks are measured.
@@ -232,7 +241,7 @@ export default function ConversationTree({
                     const asked = key === GHOST && item.parent ? tree.items.get(item.parent) : undefined;
                     if (key === GHOST && composing) {
                         return (
-                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
+                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else { const gone = nodeRefs.current.get(key); if (gone) resizeObserver.current?.unobserve(gone); nodeRefs.current.delete(key); } }}
                                 className="convTreeNode convTreeComposer" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }}>
                                 <TreeComposer
                                     onAsk={(text) => { setComposeLatest(false); onAsk(text); }}
@@ -243,7 +252,7 @@ export default function ConversationTree({
                     }
                     if (key === GHOST) {
                         return (
-                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else nodeRefs.current.delete(key); }}
+                            <div key={key} ref={(element) => { if (element) nodeRefs.current.set(key, element); else { const gone = nodeRefs.current.get(key); if (gone) resizeObserver.current?.unobserve(gone); nodeRefs.current.delete(key); } }}
                                 className="convTreeNode convTreeGhost" style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }} aria-hidden="true">
                                 <CornerDownRight size={15} /> {item.parent === latest ? "Your question goes here" : "Your question branches off here"}
                             </div>
@@ -261,7 +270,11 @@ export default function ConversationTree({
                             key={key}
                             ref={(element) => {
                                 if (element) nodeRefs.current.set(key, element);
-                                else nodeRefs.current.delete(key);
+                                else {
+                                    const gone = nodeRefs.current.get(key);
+                                    if (gone) resizeObserver.current?.unobserve(gone);
+                                    nodeRefs.current.delete(key);
+                                }
                             }}
                             className={`convTreeNode convTreeNode-${message.role}${tree.main.has(key) ? "" : " isBranch"}${isCurrent ? " isCurrent" : ""}${dragging?.key === key ? " isDragging" : ""}`}
                             style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }}
