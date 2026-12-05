@@ -153,6 +153,29 @@ export async function downloadAttachment(meta: Attachment) {
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/** What the browser can show by itself: PDFs, pictures, plain text, audio and video (SVG only downloads: it could run scripts here). */
+export const canView = (meta: Attachment) => meta.type !== "image/svg+xml" && !/\.svgz?$/i.test(meta.name) && (
+    /^(image|text|audio|video)\//.test(meta.type) || meta.type === "application/pdf" || /\.(pdf|txt|md|csv|json|log)$/i.test(meta.name));
+
+/** Opens the file in a new tab (the tab is opened at once, so the browser doesn't block it). */
+export async function openAttachment(meta: Attachment) {
+    const tab = window.open("", "_blank");
+    try {
+        const blob = await attachmentBlob(meta);
+        if (!blob) throw new Error("This file is not on this computer, and the server doesn't have it.");
+        // Without a type the tab would download the file instead of showing it.
+        const isText = /^text\//.test(meta.type) || /\.(txt|md|csv|json|log)$/i.test(meta.name);
+        const type = isText ? "text/plain;charset=utf-8" : blob.type || meta.type;
+        const url = URL.createObjectURL(new Blob([blob], { type }));
+        if (tab) tab.location.href = url;
+        else window.location.assign(url);
+        setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (error) {
+        tab?.close();
+        throw error;
+    }
+}
+
 const previews = new Map<string, Promise<string | null>>();
 /** A small picture for an image chip (from this browser or the server). */
 export function previewUrl(meta: Attachment) {

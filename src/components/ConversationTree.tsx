@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { CornerDownRight, GitBranch, LayoutGrid, SendHorizontal, Trash2, X } from "lucide-react";
 import type { Message } from "../types/chat";
 import { buildTree, firstWords, layoutTree, messageKey } from "../utils/conversationTree";
+import AttachmentChips from "./AttachmentChips";
 import "./ConversationTree.css";
 
 // The conversation as a tree of blocks: ask at any block and the answer branches off there
@@ -312,10 +313,14 @@ export default function ConversationTree({
                                 </div>
                             )}
                             {fold?.folded ? (
-                                <button type="button" className="convTreeFold" onClick={() => toggle(key)} aria-expanded={!folded}
-                                    title={folded ? "Show the whole text" : "Fold"}>
-                                    {folded ? <>{fold.short} <span>…</span></> : message.content}
-                                </button>
+                                <>
+                                    <button type="button" className="convTreeFold" onClick={() => toggle(key)} aria-expanded={!folded}
+                                        title={folded ? "Show the whole text" : "Fold"}>
+                                        {folded ? <>{fold.short} <span>…</span></> : message.content}
+                                    </button>
+                                    {/* Attached files stay visible (and can be opened) while the text is folded. */}
+                                    {message.attachments?.length ? <AttachmentChips attachments={message.attachments} /> : null}
+                                </>
                             ) : (
                                 <ClampedBody
                                     clamp={message.role === "assistant" && !message.diagram}

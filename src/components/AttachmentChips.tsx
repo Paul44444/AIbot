@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { FileText, File as FileIcon, X } from "lucide-react";
-import { downloadAttachment, formatSize, previewUrl, type Attachment } from "../data/attachments";
+import { Download, FileText, File as FileIcon, X } from "lucide-react";
+import { canView, downloadAttachment, formatSize, openAttachment, previewUrl, type Attachment } from "../data/attachments";
 import "./AttachmentChips.css";
 
 // Files as small chips: a picture shows a thumbnail; a click downloads the file.
@@ -29,11 +29,12 @@ export default function AttachmentChips({ attachments, onRemove, previews }: {
             {attachments.map((meta) => (
                 <span key={meta.id} className={`attachmentChip is-${meta.kind}`}>
                     <button type="button" className="attachmentChipMain"
-                        title={`${meta.name} · ${formatSize(meta.size)}${meta.pages ? ` · ${meta.pages} pages` : ""} — click to download`}
+                        title={`${meta.name} · ${formatSize(meta.size)}${meta.pages ? ` · ${meta.pages} pages` : ""} — click to ${canView(meta) ? "open" : "download"}`}
                         onClick={(event) => {
                             event.stopPropagation();
                             setError(null);
-                            void downloadAttachment(meta).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not download"));
+                            const action = canView(meta) ? openAttachment(meta) : downloadAttachment(meta);
+                            void action.catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not open the file"));
                         }}>
                         <span className="attachmentChipIcon">
                             {meta.kind === "image"
@@ -43,6 +44,16 @@ export default function AttachmentChips({ attachments, onRemove, previews }: {
                         <span className="attachmentChipName">{meta.name}</span>
                         <small>{formatSize(meta.size)}</small>
                     </button>
+                    {canView(meta) && !onRemove && (
+                        <button type="button" className="attachmentChipSide" aria-label={`Download ${meta.name}`} title="Download"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                setError(null);
+                                void downloadAttachment(meta).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not download"));
+                            }}>
+                            <Download size={13} />
+                        </button>
+                    )}
                     {onRemove && (
                         <button type="button" className="attachmentChipRemove" onClick={() => onRemove(meta.id)} aria-label={`Remove ${meta.name}`}>
                             <X size={13} />
