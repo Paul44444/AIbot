@@ -7,6 +7,7 @@ import { allConversationsForSearch } from "../data/conversationSync";
 import type { ChatMessage } from "../data/exampleConversations";
 import { characterBySpeaker } from "../data/characters";
 import { describeSpec } from "./describeSketch";
+import { CREATE_FILE_TOOL } from "./fileTools";
 
 export const SEARCH_HISTORY_TOOL = {
     type: "function",
@@ -57,7 +58,7 @@ export const READ_ATTACHMENT_TOOL = {
     },
 } as const;
 
-export const HISTORY_TOOLS = [SEARCH_HISTORY_TOOL, RECALL_TOOL, READ_ATTACHMENT_TOOL];
+export const HISTORY_TOOLS = [SEARCH_HISTORY_TOOL, RECALL_TOOL, READ_ATTACHMENT_TOOL, CREATE_FILE_TOOL];
 export const isHistoryTool = (name: string) => HISTORY_TOOLS.some((tool) => tool.name === name);
 
 /** A sketch found again, for the whiteboard. */

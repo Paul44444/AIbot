@@ -1138,6 +1138,7 @@ import ConversationTree from "./ConversationTree";
 import AttachmentChips from "./AttachmentChips";
 import { aiAttachmentOf, describeForAi, formatSize, prepareAttachment, storeAttachment, type Attachment, type PreparedAttachment } from "../data/attachments";
 import { uploadAttachments } from "../data/conversationSync";
+import { cleanFileName, compileLatex, MAX_FILE_CHARS, typeOfFile } from "../utils/fileTools";
 import { firstWords, messageKey } from "../utils/conversationTree";
 
 type TranscriptView = "list" | "tree";
@@ -1638,6 +1639,42 @@ export default function Chat({
             return queue.slice(1);
         });
     }, []);
+    /** Keeps a file a character made like an attachment (this browser, then the server). */
+    const keepMadeFile = async (blob: Blob, name: string) => {
+        const prepared = await prepareAttachment(new File([blob], name, { type: blob.type }));
+        await storeAttachment(prepared);
+        void uploadAttachments().catch((error) => console.error("Could not upload the file:", error));
+        return prepared.meta;
+    };
+    /** create_file: the file shows on a message of the character; a .tex file may be compiled on the user's computer. */
+    const createFile = async (call: ComputerCall) => {
+        const name = cleanFileName(String(call.args.name ?? "file.txt"));
+        const content = String(call.args.content ?? "");
+        if (!content.trim()) return { ok: false, error: "The file is empty; write its whole content." };
+        if (content.length > MAX_FILE_CHARS) return { ok: false, error: `Too long (${content.length} characters; at most ${MAX_FILE_CHARS}).` };
+        const source = await keepMadeFile(new Blob([content], { type: typeOfFile(name) }), name);
+        const messageId = crypto.randomUUID();
+        setRealtimeMessages((prev) => [...prev, { id: messageId, role: "assistant", speaker: call.id, content: `📄 ${name}`, attachments: [source] }]);
+        if (!call.args.compile || !/\.tex$/i.test(name)) return { ok: true, file: name, note: "The user sees the file in the conversation and can open or download it." };
+        if (!computerHomeRef.current) {
+            return { ok: true, file: name, compiled: false, note: "Not compiled: the user's computer is not connected. They can compile it themselves (pdflatex or Overleaf), or connect it (screen button at the top left) and ask again." };
+        }
+        if (!alwaysAllowedRef.current.has("compile_latex")) {
+            const answer = await new Promise<ApprovalAnswer>((resolve) => setApprovals((queue) => [...queue, {
+                call: { ...call, name: "compile_latex" }, summary: `compiles ${name} into a PDF with LaTeX (in the folder aibot-files)`, resolve,
+            }]));
+            if (answer === "always") alwaysAllowedRef.current.add("compile_latex");
+            if (answer === "deny") return { ok: true, file: name, compiled: false, note: "The user declined compiling it on their computer." };
+        }
+        const compiled = await compileLatex(name, content);
+        if (!compiled.ok) return { ok: true, file: name, compiled: false, error: compiled.error };
+        const pdf = await keepMadeFile(compiled.pdf, compiled.pdfName);
+        setRealtimeMessages((prev) => prev.map((message) => message.id === messageId
+            ? { ...message, content: `📄 ${name} · ${compiled.pdfName}`, attachments: [source, pdf] }
+            : message));
+        return { ok: true, file: name, compiled: true, pdf: compiled.pdfName, pages: pdf.pages, note: "Both the .tex file and the PDF are in the conversation." };
+    };
+
     const handleComputerCall = async (call: ComputerCall) => {
         const signal = conversationAbortRef.current.signal;
         const home = computerHomeRef.current;
@@ -1786,6 +1823,7 @@ export default function Chat({
             onHistoryCall: async (call) => {
                 if (call.name === "search_history") return searchHistory(call.args, conversationNodeIdRef.current);
                 if (call.name === "read_attachment") return readAttachment(String(call.args.name ?? ""));
+                if (call.name === "create_file") return createFile(call);
                 const { result, sketch } = await recall(call.args.id);
                 // A sketch found again goes back on the whiteboard, ready to be discussed or changed.
                 if (sketch) openSketchRef.current?.(toSketchRef.current!(sketch.message, `${sketch.conversationId}-${sketch.index}`));

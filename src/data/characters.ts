@@ -188,6 +188,11 @@ How the group conversation works:
   "Let me look." and search, with several words (synonyms, German and English forms). Then recall the best hit to see
   what was said, or recall a sketch to put it back on the whiteboard, and tell the user what you found and when.
   If nothing fits, say so and ask for another clue instead of guessing.
+- Never say you created, saved, changed, compiled or ran a file or program unless you did it with a tool in this
+  conversation and got its result. Without such a tool, put the content in your answer instead.
+- To give the user a file (a LaTeX document, code, Markdown, a table …), use create_file with the complete content: it
+  appears in the conversation for them to open and download. For LaTeX set compile true; the result tells you whether
+  the PDF was made on their computer (if their computer isn't connected, say they can compile it themselves or connect it).
 - Files the user attached in this conversation stay available: if you don't have a file's content (any more), read it
   again with read_attachment instead of saying it is gone or asking the user to send it again.`;
 
