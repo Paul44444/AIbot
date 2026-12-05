@@ -1,6 +1,7 @@
 // Files a character makes for the user (a LaTeX CV, a script, a table …): kept like the user's own
 // attachments, shown as a chip on the character's message (open / download), and synced. A .tex file
-// can be compiled on the user's computer when the bridge is connected; the PDF is added next to it.
+// is compiled to a PDF on the user's computer when the bridge is connected, otherwise in a cloud sandbox
+// (api/_sandbox.ts, like the real Claude's own sandbox); the PDF is added next to it.
 
 import { runBridgeTool } from "./computerBridge";
 
@@ -9,14 +10,15 @@ export const CREATE_FILE_TOOL = {
     name: "create_file",
     description: "Give the user a file: it appears in the conversation, where they can open and download it "
         + "(LaTeX, Markdown, code, CSV, JSON, plain text …). Write the complete content. "
-        + "For a .tex file set compile to true: when the user's computer is connected it is compiled there with pdflatex "
-        + "and the PDF is added; the result tells you whether that worked (with the end of the log if not).",
+        + "For a .tex file set compile to true: it is compiled to a PDF with LaTeX (on the user's computer when it is "
+        + "connected, otherwise in a cloud sandbox) and the PDF is added; the result tells you whether that worked "
+        + "(with the LaTeX errors if not; then fix them and call create_file again).",
     parameters: {
         type: "object",
         properties: {
             name: { type: "string", description: "File name with extension, such as Paul_Richter_CV.tex" },
             content: { type: "string", description: "The whole content of the file." },
-            compile: { type: "boolean", description: "Only for .tex files: compile it to a PDF on the user's computer." },
+            compile: { type: "boolean", description: "Only for .tex files: compile it to a PDF (TeX Live with pdflatex/latexmk)." },
         },
         required: ["name", "content", "compile"],
     },
@@ -78,4 +80,21 @@ export async function compileLatex(name: string, content: string): Promise<{ ok:
         parts.push(Uint8Array.from(atob(text), (char) => char.charCodeAt(0)));
     }
     return { ok: true, pdf: new Blob(parts as BlobPart[], { type: "application/pdf" }), pdfName: `${stem}.pdf` };
+}
+
+/** Compiles a .tex file in the cloud sandbox (see api/_sandbox.ts): used when the user's computer isn't connected. */
+export async function compileLatexInCloud(name: string, content: string): Promise<{ ok: true; pdf: Blob; pdfName: string } | { ok: false; error: string }> {
+    try {
+        const response = await fetch("/api/brain", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ task: "compile", name, content }),
+        });
+        const data = await response.json().catch(() => null) as { ok?: boolean; pdf?: string; error?: string } | null;
+        if (!data?.ok || !data.pdf) return { ok: false, error: data?.error ?? `The sandbox could not compile it (${response.status}).` };
+        const bytes = Uint8Array.from(atob(data.pdf), (char) => char.charCodeAt(0));
+        return { ok: true, pdf: new Blob([bytes], { type: "application/pdf" }), pdfName: `${name.replace(/\.tex$/i, "")}.pdf` };
+    } catch {
+        return { ok: false, error: "The sandbox could not be reached." };
+    }
 }

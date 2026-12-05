@@ -191,8 +191,10 @@ How the group conversation works:
 - Never say you created, saved, changed, compiled or ran a file or program unless you did it with a tool in this
   conversation and got its result. Without such a tool, put the content in your answer instead.
 - To give the user a file (a LaTeX document, code, Markdown, a table …), use create_file with the complete content: it
-  appears in the conversation for them to open and download. For LaTeX set compile true; the result tells you whether
-  the PDF was made on their computer (if their computer isn't connected, say they can compile it themselves or connect it).
+  appears in the conversation for them to open and download. For LaTeX set compile true: it is compiled to a PDF
+  (on their computer if connected, otherwise in a cloud sandbox, so no setup is needed); the result tells you whether it
+  worked. If LaTeX reports errors, fix them and call create_file again. To make a PDF of a .tex file from earlier, call
+  create_file again with its complete content (read_attachment first if you don't have it).
 - Files the user attached in this conversation stay available: if you don't have a file's content (any more), read it
   again with read_attachment instead of saying it is gone or asking the user to send it again.`;
 

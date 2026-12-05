@@ -1157,7 +1157,7 @@ import ConversationTree, { type TreeWork } from "./ConversationTree";
 import AttachmentChips from "./AttachmentChips";
 import { aiAttachmentOf, describeForAi, formatSize, prepareAttachment, storeAttachment, type Attachment, type PreparedAttachment } from "../data/attachments";
 import { uploadAttachments } from "../data/conversationSync";
-import { cleanFileName, compileLatex, MAX_FILE_CHARS, typeOfFile } from "../utils/fileTools";
+import { cleanFileName, compileLatex, compileLatexInCloud, MAX_FILE_CHARS, typeOfFile } from "../utils/fileTools";
 import { firstWords, messageKey } from "../utils/conversationTree";
 
 type TranscriptView = "list" | "tree";
@@ -1681,18 +1681,21 @@ export default function Chat({
         const messageId = crypto.randomUUID();
         setRealtimeMessages((prev) => [...prev, { id: messageId, role: "assistant", speaker: call.id, content: `📄 ${name}`, attachments: [source] }]);
         if (!call.args.compile || !/\.tex$/i.test(name)) return { ok: true, file: name, note: "The user sees the file in the conversation and can open or download it." };
-        if (!computerHomeRef.current) {
-            return { ok: true, file: name, compiled: false, note: "Not compiled: the user's computer is not connected. They can compile it themselves (pdflatex or Overleaf), or connect it (screen button at the top left) and ask again." };
-        }
-        if (!alwaysAllowedRef.current.has("compile_latex")) {
+        const onComputer = Boolean(computerHomeRef.current);
+        if (onComputer && !alwaysAllowedRef.current.has("compile_latex")) {
             const answer = await new Promise<ApprovalAnswer>((resolve) => setApprovals((queue) => [...queue, {
                 call: { ...call, name: "compile_latex" }, summary: `compiles ${name} into a PDF with LaTeX (in the folder aibot-files)`, resolve,
             }]));
             if (answer === "always") alwaysAllowedRef.current.add("compile_latex");
             if (answer === "deny") return { ok: true, file: name, compiled: false, note: "The user declined compiling it on their computer." };
         }
-        showWork(call.id, `is compiling ${name} on your computer…`);
-        const compiled = await compileLatex(name, content);
+        showWork(call.id, onComputer ? `is compiling ${name} on your computer…` : `is compiling ${name} in the sandbox…`);
+        // Without the computer (or if LaTeX is missing there) the cloud sandbox compiles it.
+        let compiled = onComputer ? await compileLatex(name, content) : await compileLatexInCloud(name, content);
+        if (!compiled.ok && onComputer && /not installed|could not run/i.test(compiled.error)) {
+            showWork(call.id, `is compiling ${name} in the sandbox…`);
+            compiled = await compileLatexInCloud(name, content);
+        }
         if (!compiled.ok) return { ok: true, file: name, compiled: false, error: compiled.error };
         const pdf = await keepMadeFile(compiled.pdf, compiled.pdfName);
         setRealtimeMessages((prev) => prev.map((message) => message.id === messageId
