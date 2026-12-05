@@ -18,6 +18,8 @@ import { CLAUDE_MODELS, streamClaude } from "./_claude.js";
 // the deep request may then carry it as a time "budget", which caps searching and thinking.
 
 const MODELS = new Set(["gpt-6.1-sol", ...CLAUDE_MODELS]);
+/** Answers for a Claude character while Claude can't be reached. */
+const FALLBACK_MODEL = "gpt-6.1-sol";
 const MAX_INSTRUCTIONS = 30_000;
 const MAX_INPUT_ITEMS = 200;
 
@@ -353,10 +355,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const deep = professional && (seconds === undefined || seconds >= 15);
     const instructions = withBudget(body.instructions, body.budget);
     const searches = searchesWithin(seconds);
-    if (CLAUDE_MODELS.has(model)) return streamClaude(model, instructions, body.input, functions, res, deep ? "high" : "low", searches);
+    let answeringModel = model;
+    if (CLAUDE_MODELS.has(model)) {
+        if (await streamClaude(model, instructions, body.input, functions, res, deep ? "high" : "low", searches) === "done") return;
+        // Claude can't be reached (e.g. no Anthropic credit left): GPT answers, and says so in the thoughts shown.
+        answeringModel = FALLBACK_MODEL;
+        res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        send(res, { type: "thought", text: "Claude cannot be reached right now (probably no Anthropic credit left), so GPT answers instead. " });
+    }
 
     await streamModel({
-        model,
+        model: answeringModel,
         instructions,
         input: body.input,
         tools: [...(searches ? [{ type: "web_search" }] : []), ...functions],

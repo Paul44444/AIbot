@@ -17,6 +17,13 @@ function send(res: VercelResponse, event: object) {
     res.write(`${JSON.stringify(event)}\n`);
 }
 
+/** Account trouble (no credit left, key revoked, …): the same request can be answered by another model instead. */
+function isAccountError(error: unknown) {
+    if (!(error instanceof Anthropic.APIError)) return false;
+    if (error.status === 401 || error.status === 403) return true;
+    return error.status === 400 && /credit balance|billing|plans & billing/i.test(error.message);
+}
+
 function describeCall(item: Item) {
     if (item.name !== "draw_diagram") return `[You called ${item.name} with ${(item.arguments ?? "{}").slice(0, 2000)}]`;
     try {
@@ -70,8 +77,9 @@ export async function streamClaude(
     effort: "low" | "high",
     /** Web searches that fit the time forecast; 0 leaves the tool out. */
     searches = 3,
-) {
-    if (!process.env.ANTHROPIC_API_KEY) return res.status(500).send("ANTHROPIC_API_KEY is not set");
+): Promise<"done" | "unavailable"> {
+    // Nothing written yet: the caller answers with another model.
+    if (!process.env.ANTHROPIC_API_KEY) return "unavailable";
     client ??= new Anthropic();
     const { system, messages } = toClaude(instructions, input as Item[]);
     const tools: Anthropic.Beta.BetaToolUnion[] = [
@@ -152,10 +160,15 @@ export async function streamClaude(
             messages.push({ role: "assistant", content: message.content });
         }
     } catch (error) {
+        if (!res.headersSent && isAccountError(error)) {
+            console.error("Claude unavailable, answering with another model:", (error as Error).message.slice(0, 300));
+            return "unavailable";
+        }
         if (error instanceof Anthropic.APIError) console.error("Claude error", error.status, error.message.slice(0, 500));
         else console.error("Claude stream failed", error);
         send(res, { type: "error" });
     }
     send(res, { type: "done" });
     res.end();
+    return "done";
 }
