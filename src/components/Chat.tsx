@@ -205,6 +205,7 @@ type NodeEdits = {
     onMoveNode: (key: string, pos: { x: number; y: number; relative?: boolean }) => void;
     onDeleteNode: (key: string, children: string[], parent: string | null) => void;
     onResetLayout: () => void;
+    onResizeNode: (key: string, width: number | null) => void;
 };
 
 function ChatTranscript({
@@ -2151,6 +2152,12 @@ ${topicGuidance}
                     ? { ...message, parentId: parent ?? undefined }
                     : message));
         },
+        onResizeNode: (key, width) => editShownMessages((list) => list.map((message) => {
+            if (message.id !== key) return message;
+            if (width) return { ...message, width };
+            const { width: _width, ...rest } = message;
+            return rest;
+        })),
         onResetLayout: () => editShownMessages((list) => list.map((message) => {
             if (!message.pos) return message;
             const { pos: _pos, ...rest } = message;

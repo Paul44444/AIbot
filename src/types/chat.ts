@@ -27,6 +27,8 @@ export interface Message {
     /** Where the user put this node in the tree view (else it is placed automatically); `relative`:
      * x/y are the shift from its automatic place, so it moves along when the nodes above it grow. */
     pos?: { x: number; y: number; relative?: boolean };
+    /** A node the user made wider or narrower in the tree view, in pixels. */
+    width?: number;
     /** Which group member said an assistant message. */
     speaker?: string;
     /** Name shown for a speaker outside the group (Claude, in imported conversations). */

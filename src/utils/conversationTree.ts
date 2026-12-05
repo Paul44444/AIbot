@@ -36,7 +36,7 @@ export type TreeEdge = { from: string; to: string; branch: boolean };
  * Places the tree in columns: a thread runs straight down; a branch starts beside the message it
  * asks about, in the first column to the right that is free from there on down.
  */
-export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, options: { width: number; gapX: number; gapY: number; drop: number; placeLast?: string }) {
+export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, options: { width: number; gapX: number; gapY: number; drop: number; placeLast?: string; widthOf?: (key: string) => number }) {
     const { width, gapX, gapY, drop } = options;
     const placed = new Map<string, Placed>();
     const bottoms: number[] = [];
@@ -70,6 +70,15 @@ export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, optio
         placeThread(key, target, y);
     }
 
+    // A column is as wide as its widest node (nodes can be made wider).
+    const columnWidths = bottoms.map(() => width);
+    if (options.widthOf) {
+        for (const [key, spot] of placed) columnWidths[spot.column] = Math.max(columnWidths[spot.column] ?? width, options.widthOf(key));
+        const lefts: number[] = [];
+        columnWidths.forEach((_, column) => { lefts[column] = column ? lefts[column - 1] + columnWidths[column - 1] + gapX : 0; });
+        for (const spot of placed.values()) spot.x = lefts[spot.column];
+    }
+
     const edges: TreeEdge[] = [];
     for (const item of tree.items.values()) {
         if (!item.parent) continue;
@@ -78,7 +87,7 @@ export function layoutTree<M>(tree: Tree<M>, heights: Map<string, number>, optio
     return {
         placed,
         edges,
-        width: Math.max(1, bottoms.length) * (width + gapX) - gapX,
+        width: Math.max(width, columnWidths.reduce((sum, columnWidth) => sum + columnWidth + gapX, 0) - gapX),
         height: Math.max(0, ...bottoms),
     };
 }

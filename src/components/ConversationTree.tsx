@@ -11,6 +11,10 @@ import "./ConversationTree.css";
 const NODE_WIDTH = 300;
 const LAYOUT = { width: NODE_WIDTH, gapX: 44, gapY: 14, drop: 26 };
 const GHOST = "__branchPreview";
+const MIN_WIDTH = 220;
+const MAX_WIDTH = 900;
+/** Empty room beyond the last nodes, so the view can be moved past them (and a preview below the last node is seen). */
+const ROOM = { right: 260, bottom: 360 };
 
 export default function ConversationTree({
     messages,
@@ -24,6 +28,7 @@ export default function ConversationTree({
     onMoveNode,
     onDeleteNode,
     onResetLayout,
+    onResizeNode,
     openLatest = true,
     footer,
 }: {
@@ -44,6 +49,8 @@ export default function ConversationTree({
     onDeleteNode?: (key: string, children: string[], parent: string | null) => void;
     /** Back to the automatic layout. */
     onResetLayout?: () => void;
+    /** A node dragged wider or narrower by its right edge; null: back to the usual width. */
+    onResizeNode?: (key: string, width: number | null) => void;
     /** In a live conversation the newest answer stays unfolded (it is still being written or read). */
     openLatest?: boolean;
     footer?: ReactNode;
@@ -67,7 +74,12 @@ export default function ConversationTree({
     // Long answers show their first lines; the newest one is open until the user folds it.
     const [answerOpen, setAnswerOpen] = useState(() => new Map<string, boolean>());
     const nodeRefs = useRef(new Map<string, HTMLDivElement>());
-    const layout = useMemo(() => layoutTree(tree, heights, { ...LAYOUT, placeLast: GHOST }), [tree, heights]);
+    // Nodes can be dragged wider by their right edge.
+    const [resizing, setResizing] = useState<{ key: string; width: number } | null>(null);
+    const widthOf = (key: string) => resizing?.key === key ? resizing.width : tree.items.get(key)?.message.width ?? NODE_WIDTH;
+    const layout = useMemo(() => layoutTree(tree, heights, { ...LAYOUT, placeLast: GHOST, widthOf }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [tree, heights, resizing]);
     // Nodes the user moved keep their place; the box for a question follows a moved node.
     const [dragging, setDragging] = useState<{ key: string; x: number; y: number } | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -86,16 +98,17 @@ export default function ConversationTree({
         const ghost = tree.items.get(GHOST);
         const anchorSpot = ghost?.parent ? placed.get(ghost.parent) : undefined;
         if (ghost?.parent && anchorSpot && (dragging?.key === ghost.parent || tree.items.get(ghost.parent)?.message.pos)) {
-            placed.set(GHOST, { x: anchorSpot.x + LAYOUT.width + LAYOUT.gapX, y: anchorSpot.y + LAYOUT.drop, column: -1 });
+            placed.set(GHOST, { x: anchorSpot.x + widthOf(ghost.parent) + LAYOUT.gapX, y: anchorSpot.y + LAYOUT.drop, column: -1 });
         }
         let width = layout.width;
         let height = layout.height;
         for (const [key, spot] of placed) {
-            width = Math.max(width, spot.x + NODE_WIDTH);
+            width = Math.max(width, spot.x + widthOf(key));
             height = Math.max(height, spot.y + (heights.get(key) ?? 72));
         }
         return { placed, width, height };
-    }, [layout, tree, dragging, heights]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [layout, tree, dragging, heights, resizing]);
     const hasManual = messages.some((message) => message.pos);
     const latest = tree.order.filter((key) => key !== GHOST).at(-1) ?? null;
     const current = branchFrom && tree.items.has(branchFrom) ? branchFrom : latest;
@@ -203,6 +216,32 @@ export default function ConversationTree({
         element.addEventListener("pointercancel", end);
     };
 
+    // Dragging a node's right edge makes it wider or narrower; a double click gives it the usual width.
+    const startResize = (event: ReactPointerEvent<HTMLDivElement>, key: string) => {
+        if (!onResizeNode || event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startWidth = widthOf(key);
+        const element = event.currentTarget;
+        element.setPointerCapture(event.pointerId);
+        let width = startWidth;
+        const move = (moveEvent: PointerEvent) => {
+            width = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + moveEvent.clientX - startX)));
+            setResizing({ key, width });
+        };
+        const end = () => {
+            element.removeEventListener("pointermove", move);
+            element.removeEventListener("pointerup", end);
+            element.removeEventListener("pointercancel", end);
+            if (width !== startWidth) onResizeNode(key, width === NODE_WIDTH ? null : width);
+            setResizing(null);
+        };
+        element.addEventListener("pointermove", move);
+        element.addEventListener("pointerup", end);
+        element.addEventListener("pointercancel", end);
+    };
+
     return (
         <div className={`convTree${panning ? " isPanning" : ""}`} onPointerDown={startPan}
             onAuxClick={(event) => { if (event.button === 1) event.preventDefault(); }}>
@@ -211,15 +250,15 @@ export default function ConversationTree({
                     <LayoutGrid size={14} aria-hidden="true" /> Auto layout
                 </button>
             )}
-            <div className="convTreeCanvas" style={{ width: view.width, height: view.height + 8 }}>
-                <svg className="convTreeEdges" width={view.width} height={view.height + 8} aria-hidden="true">
+            <div className="convTreeCanvas" style={{ width: view.width + ROOM.right, height: view.height + ROOM.bottom }}>
+                <svg className="convTreeEdges" width={view.width + ROOM.right} height={view.height + ROOM.bottom} aria-hidden="true">
                     {layout.edges.map(({ from, to, branch }) => {
                         const a = view.placed.get(from);
                         const b = view.placed.get(to);
                         if (!a || !b) return null;
                         const ha = heights.get(from) ?? 72;
                         const moved = manual(from) || manual(to) || (to === GHOST && manual(from));
-                        if (moved && b.x < a.x + NODE_WIDTH * 0.6) {
+                        if (moved && b.x < a.x + widthOf(from) * 0.6) {
                             // A moved node below (or above) the one it answers: a soft curve from bottom to top.
                             const x1 = a.x + 22;
                             const y1 = a.y + ha;
@@ -234,7 +273,7 @@ export default function ConversationTree({
                             return <path key={to} d={`M${x},${a.y + ha} V${b.y}`} className="convTreeEdge" />;
                         }
                         // From the side of the block asked about to the top of the branch.
-                        const sx = a.x + NODE_WIDTH;
+                        const sx = a.x + widthOf(from);
                         const sy = a.y + Math.min(ha / 2, 26);
                         const ex = b.x;
                         const ey = b.y + Math.min((heights.get(to) ?? 72) / 2, 26);
@@ -283,8 +322,8 @@ export default function ConversationTree({
                                     nodeRefs.current.delete(key);
                                 }
                             }}
-                            className={`convTreeNode convTreeNode-${message.role}${tree.main.has(key) ? "" : " isBranch"}${isCurrent ? " isCurrent" : ""}${dragging?.key === key ? " isDragging" : ""}`}
-                            style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: NODE_WIDTH }}
+                            className={`convTreeNode convTreeNode-${message.role}${tree.main.has(key) ? "" : " isBranch"}${isCurrent ? " isCurrent" : ""}${dragging?.key === key ? " isDragging" : ""}${resizing?.key === key ? " isResizing" : ""}`}
+                            style={{ left: spot?.x ?? 0, top: spot?.y ?? 0, width: widthOf(key) }}
                             data-message-id={message.id}
                         >
                             <div className={`convTreeHead${onMoveNode ? " isMovable" : ""}`} onPointerDown={(event) => startDrag(event, key)}
@@ -348,6 +387,11 @@ export default function ConversationTree({
                                     onToggle={(open) => setAnswerOpen((map) => new Map(map).set(key, open))}>
                                     {renderContent(message)}
                                 </ClampedBody>
+                            )}
+                            {onResizeNode && (
+                                <div className="convTreeResize" onPointerDown={(event) => startResize(event, key)}
+                                    onDoubleClick={() => onResizeNode(key, null)}
+                                    title="Drag to make this node wider or narrower (double click: usual width)" aria-hidden="true" />
                             )}
                         </div>
                     );
