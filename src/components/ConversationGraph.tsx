@@ -1,3 +1,4 @@
+import { fillIcons, ICONS_UPDATED_EVENT, loadIcons } from "../data/conversationIcons";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Plus, RotateCcw, Sun, X } from "lucide-react";
 import type { ChatMessage } from "../data/exampleConversations";
@@ -111,6 +112,8 @@ type MapItem = {
     title: string;
     summary: string;
     icon: string;
+    /** The icon already came from the AI with the title. */
+    aiIcon?: boolean;
     createdAt?: number;
     count: number;
     length: number;
@@ -150,6 +153,12 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
     const canvasRef = useRef<HTMLDivElement>(null);
     const dragRef = useRef<Drag | null>(null);
     const suppressClickRef = useRef(false);
+    const [aiIcons, setAiIcons] = useState(loadIcons);
+    useEffect(() => {
+        const refresh = () => setAiIcons(loadIcons());
+        window.addEventListener(ICONS_UPDATED_EVENT, refresh);
+        return () => window.removeEventListener(ICONS_UPDATED_EVENT, refresh);
+    }, []);
 
     useEffect(() => {
         const refreshConversations = () => {
@@ -192,7 +201,8 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             source: "here",
             title: c.title,
             summary: c.summary,
-            icon: c.icon,
+            icon: "aiIcon" in c && c.aiIcon ? c.icon : aiIcons[c.id] ?? c.icon,
+            aiIcon: "aiIcon" in c && Boolean(c.aiIcon),
             createdAt: c.createdAt,
             count: c.messages.length,
             length: conversationLength(c.messages),
@@ -204,7 +214,7 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             source: "here",
             title: meta.title,
             summary: meta.summary,
-            icon: meta.icon,
+            icon: aiIcons[meta.id] ?? meta.icon,
             createdAt: meta.createdAt,
             count: meta.count,
             length: meta.textLength,
@@ -223,13 +233,20 @@ export default function ConversationGraph({ onClose, onOpenConversation, onNewCo
             source: meta.source,
             title: meta.title,
             summary: meta.project ? `${meta.project} · ${meta.preview}` : meta.preview,
-            icon: meta.source === "claude" ? "✻" : "⌨️",
+            icon: aiIcons[meta.id] ?? (meta.source === "claude" ? "✻" : "⌨️"),
             createdAt: meta.createdAt,
             count: meta.messageCount,
             length: meta.textLength ?? meta.messageCount * 400,
             open: () => { void loadArchiveAsChat(meta.id).then((messages) => onOpenConversation(messages)); },
         })),
-    ].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)), [conversations, remote, archive, onOpenConversation]);
+    ].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)), [conversations, remote, archive, onOpenConversation, aiIcons]);
+    // Icons that were only guessed from keywords are picked anew by the AI, once (see conversationIcons).
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            void fillIcons(allItems.filter((item) => !item.aiIcon && !aiIcons[item.id]));
+        }, 800);
+        return () => window.clearTimeout(timer);
+    }, [allItems, aiIcons]);
     const items = useMemo(
         () => allItems.filter((item) => filter === "all" || (filter === "here") === (item.source === "here")),
         [allItems, filter],

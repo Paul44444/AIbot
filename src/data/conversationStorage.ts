@@ -13,6 +13,8 @@ export type StoredConversation = ExampleConversation & {
     createdAt: number;
     updatedAt: number;
     aiTitleGenerated?: boolean;
+    /** The icon was picked by the AI for the subject (kept; not replaced by the keyword guess). */
+    aiIcon?: boolean;
     /** When each request was asked and answered (the time bar beside the transcript). */
     timeline?: TimelineEntry[];
 };
@@ -65,6 +67,8 @@ export function upsertConversationNode(
         id,
         title: oldNode?.aiTitleGenerated ? oldNode.title : newNode.title,
         summary: oldNode?.aiTitleGenerated ? oldNode.summary : newNode.summary,
+        icon: oldNode?.aiIcon ? oldNode.icon : newNode.icon,
+        aiIcon: oldNode?.aiIcon,
         x: oldNode?.x ?? newNode.x,
         y: oldNode?.y ?? newNode.y,
         createdAt: oldNode?.createdAt ?? Date.now(),
@@ -129,7 +133,7 @@ async function generateConversationMetadata(id: string, messages: ChatMessage[])
 
         if (!response.ok) throw new Error(`Conversation title failed: ${response.status}`);
 
-        const metadata = await response.json() as { title: string; summary: string };
+        const metadata = await response.json() as { title: string; summary: string; icon?: string };
         const conversations = loadStoredConversations();
         const current = conversations.find((conversation) => conversation.id === id);
 
@@ -141,6 +145,7 @@ async function generateConversationMetadata(id: string, messages: ChatMessage[])
                 title: metadata.title,
                 summary: metadata.summary,
                 aiTitleGenerated: true,
+                ...(metadata.icon ? { icon: metadata.icon, aiIcon: true } : {}),
             }
             : conversation
         );
