@@ -89,3 +89,23 @@
     font-size: 18px;
     font-weight: 700;
 }
+
+/* Whether other computers can get the file yet (see UploadStatus). */
+.attachmentChipUpload {
+    align-self: center;
+    margin: 0 6px 0 2px;
+    font-size: 10.5px;
+    color: rgba(255, 214, 150, 0.9);
+    white-space: nowrap;
+}
+button.attachmentChipUpload {
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 2px 6px;
+    border: 1px solid rgba(255, 140, 120, 0.6);
+    border-radius: 999px;
+    color: #ffb4a6;
+    background: rgba(255, 120, 100, 0.12);
+    cursor: pointer;
+}

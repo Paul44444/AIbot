@@ -156,9 +156,11 @@ export async function attachmentBlob(meta: Attachment): Promise<Blob | null> {
     return blob;
 }
 
+const NOT_ON_SERVER = "This file isn't on the server (yet). Open the website on the computer where it was attached: it uploads it from there.";
+
 export async function downloadAttachment(meta: Attachment) {
     const blob = await attachmentBlob(meta);
-    if (!blob) throw new Error("This file is not on this computer, and the server doesn't have it.");
+    if (!blob) throw new Error(NOT_ON_SERVER);
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -178,7 +180,7 @@ export async function openAttachment(meta: Attachment) {
     const tab = window.open("", "_blank");
     try {
         const blob = await attachmentBlob(meta);
-        if (!blob) throw new Error("This file is not on this computer, and the server doesn't have it.");
+        if (!blob) throw new Error(NOT_ON_SERVER);
         // Without a type the tab would download the file instead of showing it.
         const isText = /^text\//.test(meta.type) || /\.(txt|md|csv|json|log)$/i.test(meta.name);
         const type = isText ? "text/plain;charset=utf-8" : blob.type || meta.type;
@@ -208,6 +210,11 @@ export function previewUrl(meta: Attachment) {
 export async function pendingUploads(): Promise<{ meta: Attachment; blob: Blob }[]> {
     const all = await idb<Stored[]>("readonly", (store) => store.getAll()).catch(() => [] as Stored[]);
     return all.filter((entry) => !entry.uploaded && entry.blob.size <= UPLOAD_LIMIT);
+}
+/** Whether this browser holds the file, and if so whether the server has it too. */
+export async function uploadStateOf(id: string): Promise<"elsewhere" | "pending" | "uploaded"> {
+    const stored = await readStored(id).catch(() => undefined);
+    return !stored ? "elsewhere" : stored.uploaded || stored.blob.size > UPLOAD_LIMIT ? "uploaded" : "pending";
 }
 export async function markUploaded(id: string) {
     const stored = await readStored(id);

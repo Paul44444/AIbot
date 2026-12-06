@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, FileText, File as FileIcon, X } from "lucide-react";
-import { canView, downloadAttachment, formatSize, openAttachment, previewUrl, type Attachment } from "../data/attachments";
+import { canView, downloadAttachment, formatSize, openAttachment, previewUrl, uploadStateOf, type Attachment } from "../data/attachments";
+import { UPLOAD_EVENT, uploadAttachments, uploadProgress } from "../data/conversationSync";
 import "./AttachmentChips.css";
 
 // Files as small chips: a picture shows a thumbnail; a click downloads the file.
@@ -13,6 +14,33 @@ function Thumb({ meta }: { meta: Attachment }) {
         return () => { alive = false; };
     }, [meta]);
     return url ? <img src={url} alt="" /> : <FileIcon size={16} aria-hidden="true" />;
+}
+
+/** Whether other computers can get this file yet: uploading (part x of y), failed (retry), or only here. */
+function UploadStatus({ meta }: { meta: Attachment }) {
+    const [local, setLocal] = useState<"elsewhere" | "pending" | "uploaded">("uploaded");
+    const [progress, setProgress] = useState(() => uploadProgress(meta.id));
+    useEffect(() => {
+        let alive = true;
+        const refresh = () => {
+            setProgress(uploadProgress(meta.id));
+            void uploadStateOf(meta.id).then((state) => { if (alive) setLocal(state); });
+        };
+        refresh();
+        window.addEventListener(UPLOAD_EVENT, refresh);
+        return () => { alive = false; window.removeEventListener(UPLOAD_EVENT, refresh); };
+    }, [meta.id]);
+    if (progress?.state === "uploading") return <small className="attachmentChipUpload">uploading {progress.part}/{progress.parts}…</small>;
+    if (progress?.state === "failed") {
+        return (
+            <button type="button" className="attachmentChipUpload isFailed" title={progress.error}
+                onClick={(event) => { event.stopPropagation(); void uploadAttachments(); }}>
+                upload failed: {progress.error} · retry
+            </button>
+        );
+    }
+    if (local === "pending") return <small className="attachmentChipUpload" title="Other computers can't get it until it is uploaded">only on this computer</small>;
+    return null;
 }
 
 export default function AttachmentChips({ attachments, onRemove, previews }: {
@@ -44,6 +72,7 @@ export default function AttachmentChips({ attachments, onRemove, previews }: {
                         <span className="attachmentChipName">{meta.name}</span>
                         <small>{formatSize(meta.size)}</small>
                     </button>
+                    {!onRemove && <UploadStatus meta={meta} />}
                     {canView(meta) && !onRemove && (
                         <button type="button" className="attachmentChipSide" aria-label={`Download ${meta.name}`} title="Download"
                             onClick={(event) => {

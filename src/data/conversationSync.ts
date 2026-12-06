@@ -206,8 +206,35 @@ export async function allConversationsForSearch(): Promise<StoredConversation[]>
 /** Bytes per part of a large file (base64 makes a third more: under the 4.5 MB a request may carry). */
 const FILE_PART = 2_500_000;
 
-/** Sends files dropped into conversations to the server, so other computers can download them. */
-export async function uploadAttachments() {
+/** How the upload of each file kept here is going (shown on its chip). */
+export type UploadProgress = { state: "uploading"; part: number; parts: number } | { state: "failed"; error: string };
+const uploadProgressById = new Map<string, UploadProgress>();
+export const UPLOAD_EVENT = "attachment-upload-updated";
+export const uploadProgress = (id: string) => uploadProgressById.get(id);
+function setUploadProgress(id: string, value: UploadProgress | null) {
+    if (value) uploadProgressById.set(id, value);
+    else uploadProgressById.delete(id);
+    window.dispatchEvent(new Event(UPLOAD_EVENT));
+}
+
+let uploading: Promise<void> | null = null;
+let uploadAgain = false;
+/** Sends files dropped into conversations to the server, so other computers can download them (one run at a time). */
+export function uploadAttachments(): Promise<void> {
+    if (uploading) {
+        uploadAgain = true;
+        return uploading;
+    }
+    uploading = (async () => {
+        do {
+            uploadAgain = false;
+            await uploadPending();
+        } while (uploadAgain);
+    })().finally(() => { uploading = null; });
+    return uploading;
+}
+
+async function uploadPending() {
     if (!password()) return;
     const { pendingUploads, markUploaded } = await import("./attachments");
     const base64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
@@ -217,21 +244,27 @@ export async function uploadAttachments() {
         reader.readAsDataURL(blob);
     });
     for (const { meta, blob } of await pendingUploads()) {
+        // One request carries about 4.5 MB: larger files go in parts, one after the other.
+        const parts = Math.max(1, Math.ceil(blob.size / FILE_PART));
         try {
-            // One request carries about 4.5 MB: larger files go in parts, one after the other.
-            const parts = Math.max(1, Math.ceil(blob.size / FILE_PART));
             let saved = true;
             for (let part = 0; part < parts && saved; part += 1) {
+                if (parts > 1) setUploadProgress(meta.id, { state: "uploading", part: part + 1, parts });
                 const data = await base64(blob.slice(part * FILE_PART, (part + 1) * FILE_PART));
                 const result = await call<{ saved: string }>("putFile", parts > 1
                     ? { id: meta.id, type: meta.type, data, part, parts }
                     : { id: meta.id, type: meta.type, data });
                 saved = Boolean(result);
             }
-            if (!saved) return;
+            if (!saved) {
+                setUploadProgress(meta.id, null);
+                return;
+            }
             await markUploaded(meta.id);
+            setUploadProgress(meta.id, null);
         } catch (error) {
             console.error(`Could not upload ${meta.name}:`, error);
+            setUploadProgress(meta.id, { state: "failed", error: error instanceof Error ? error.message : "Upload failed" });
         }
     }
 }
