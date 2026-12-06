@@ -1,3 +1,4 @@
+import { watchElement } from "./voiceMeter";
 import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
 import { calendarContext } from "./calendar";
@@ -1076,6 +1077,8 @@ export class GroupConversation {
         const audio = new Audio();
         audio.preload = "auto";
         audio.setAttribute("playsinline", "true");
+        // The mouth follows this voice (see voiceMeter).
+        watchElement(audio);
         piece.audio = audio;
         const url = this.voiceUrl(performance.id, piece.text);
         const before = index > 0 ? performance.pieces[index - 1].loaded : undefined;

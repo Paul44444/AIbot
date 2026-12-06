@@ -1,3 +1,4 @@
+import { unwatch, watchStream } from "./voiceMeter";
 export async function startRealtimeVoiceSession(options?: {
     microphone?: boolean;
     /** Without `microphone`: keep a send slot so a shared mic track can be attached later. */
@@ -33,6 +34,8 @@ export async function startRealtimeVoiceSession(options?: {
 
     pc.ontrack = (event) => {
         audioEl.srcObject = event.streams[0];
+        // The mouth follows the voice that is heard (not when another voice speaks the words instead).
+        if (!audioEl.muted) watchStream(audioEl, event.streams[0]);
         // Autoplay alone can be blocked once the click activation has expired.
         void audioEl.play().catch((error) => {
             console.error("Realtime audio playback was blocked:", error);
@@ -48,6 +51,7 @@ export async function startRealtimeVoiceSession(options?: {
         localStream?.getTracks().forEach((track) => track.stop());
         pc.close();
         audioEl.pause();
+        unwatch(audioEl);
         audioEl.srcObject = null;
         options?.signal?.removeEventListener("abort", dispose);
     };

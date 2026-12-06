@@ -30,6 +30,8 @@ import {
     roomAt,
 } from "./roomLayout";
 import MonitorFeed from "./MonitorFeed";
+import { createAvatarAnimator } from "./avatarAnimator";
+import { moodOf, takeGesture, type Emotion } from "../utils/avatarMood";
 import { sceneVisibility } from "./sceneVisibility";
 import Outdoors, { OUTSIDE_START, SKY_HORIZON } from "./outdoor/Outdoors";
 import { heightAt } from "./outdoor/world";
@@ -40,7 +42,8 @@ type SceneViewProps = {
     /** Who is working out their answer (looks away, frowns a little). */
     thinkingId: CharacterId | null;
     addresseeId: CharacterId;
-    expression: string;
+    /** Unused: faces now follow the mood of the conversation (avatarMood). */
+    expression?: string;
     onProgress: (progress: number) => void;
     /** The user clicked a character or a doorway leading to their room. */
     onNavigate: (id: CharacterId) => void;
@@ -81,7 +84,7 @@ function stepIndex(kind: "room" | "avatar", id: CharacterId) {
     return LOAD_STEPS.findIndex((step) => step.kind === kind && step.id === id);
 }
 
-export default function SceneView({ speakingId, thinkingId, addresseeId, expression, onProgress, onNavigate, focusPcId, onFocusPc, onOpenYouTube, outside, onOutsideChange, practice }: SceneViewProps) {
+export default function SceneView({ speakingId, thinkingId, addresseeId, onProgress, onNavigate, focusPcId, onFocusPc, onOpenYouTube, outside, onOutsideChange, practice }: SceneViewProps) {
     const [settledKey, setSettledKey] = useState<string | null>(null);
     const [step, setStep] = useState(0);
     const finishStep = useCallback((index: number) => {
@@ -181,7 +184,6 @@ export default function SceneView({ speakingId, thinkingId, addresseeId, express
                             isSpeaking={speakingId === loadStep.id}
                             isThinking={thinkingId === loadStep.id}
                             isAddressed={addresseeId === loadStep.id}
-                            expression={speakingId === loadStep.id ? expression : "relaxed"}
                             onReady={() => finishStep(index)}
                             onSelect={onNavigate}
                             seated={practice && !STANDING_PATIENTS.has(loadStep.id)}
@@ -794,6 +796,19 @@ function loadIdleAnimation() {
     return idleAnimation;
 }
 
+function nameMorphTargets(gltf: GLTF) {
+    const json = gltf.parser.json as { meshes?: { extras?: { targetNames?: string[] }; primitives?: { extras?: { targetNames?: string[] } }[] }[] };
+    gltf.scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        const dictionary = mesh.morphTargetDictionary;
+        if (!dictionary || Object.keys(dictionary).some((key) => Number.isNaN(Number(key)))) return;
+        const association = gltf.parser.associations.get(mesh) as { meshes?: number; primitives?: number } | undefined;
+        const definition = association?.meshes !== undefined ? json.meshes?.[association.meshes] : undefined;
+        const names = definition?.extras?.targetNames ?? definition?.primitives?.[association?.primitives ?? 0]?.extras?.targetNames;
+        names?.forEach((name, index) => { dictionary[name] = index; });
+    });
+}
+
 /** A more modest figure for anime models in the medical setting: a smaller bust. */
 const MODEST: Partial<Record<CharacterId, { bust: number }>> = {
     jenny: { bust: 0.72 },
@@ -803,12 +818,18 @@ function shrinkBust(vrm: VRM, factor: number) {
     for (const name of ["J_Sec_L_Bust1", "J_Sec_R_Bust1"]) vrm.scene.getObjectByName(name)?.scale.setScalar(factor);
 }
 
+/** How each character looks when no particular feeling shows. */
+const TEMPERAMENT: Partial<Record<CharacterId, { emotion: Emotion; intensity: number }>> = {
+    jenny: { emotion: "warm", intensity: 0.3 },
+    jinx: { emotion: "playful", intensity: 0.25 },
+    smyth: { emotion: "neutral", intensity: 0 },
+};
+
 function Character({
     character,
     isSpeaking,
     isThinking,
     isAddressed,
-    expression,
     onReady,
     onSelect,
     seated,
@@ -817,7 +838,6 @@ function Character({
     isSpeaking: boolean;
     isThinking: boolean;
     isAddressed: boolean;
-    expression: string;
     onReady: () => void;
     onSelect: (id: CharacterId) => void;
     /** Sits on the patient chair (patient mode) instead of standing. */
@@ -850,6 +870,9 @@ function Character({
         withRetries(() => loader.loadAsync(character.avatarUrl)).then(async (gltf) => {
             const loadedVrm = gltf.userData.vrm as VRM;
             if (cancelled) return;
+            // Older (VRM 0.x) files keep the face shape names per primitive, where three.js doesn't look:
+            // name them, so the separate brow/eye/mouth shapes can be found (avatarAnimator).
+            nameMorphTargets(gltf);
             // The avatar is always on screen; culling it only makes three.js skin
             // every vertex on the CPU to compute bounding spheres.
             loadedVrm.scene.traverse((object) => {
@@ -917,6 +940,9 @@ function Character({
     }, [character]);
 
     const lookTarget = useRef(new THREE.Vector3());
+    // Face, voice, signs of life and gestures (see avatarAnimator).
+    const animator = useMemo(() => vrm ? createAvatarAnimator(vrm, TEMPERAMENT[character.id] ?? { emotion: "neutral", intensity: 0 }) : null, [vrm, character.id]);
+    if (import.meta.env.DEV && animator) ((window as unknown as { __aibotAnimators?: Record<string, unknown> }).__aibotAnimators ??= {})[character.id] = animator;
     const restingView = useMemo(() => viewOf(character.id, 1600, 900, seated).position, [character.id, seated]);
     /** 0–1, eases in and out: how much they look like they are thinking. */
     const thought = useRef(0);
@@ -932,8 +958,6 @@ function Character({
             outer.current.matrixWorldAutoUpdate = inView;
         }
         if (!inView) return;
-        const time = performance.now() / 1000;
-
         // Face the user when they are in this room; otherwise face the usual viewpoint.
         const userHere = roomAt(camera.position.x, camera.position.z) === character.id;
         const facing = userHere ? camera.position : restingView;
@@ -941,6 +965,8 @@ function Character({
         let yaw = seated ? CHAIR_YAW : Math.atan2(facing.x - position.x, facing.z - position.z);
         // VRM 0.x models face -Z, VRM 1.0 models face +Z.
         if (vrm.meta.metaVersion === "0") yaw += Math.PI;
+        // Development only: turned away from the camera by an angle, to see gestures from the side.
+        if (import.meta.env.DEV) yaw += (window as unknown as { __aibotYaw?: number }).__aibotYaw ?? 0;
         if (!settled.current) {
             // Spring bones (hair, skirt) live in world space. The model was set up at the
             // origin; moving it to its seat and turning it would look like a violent jolt
@@ -957,30 +983,31 @@ function Character({
         thought.current += ((isThinking ? 1 : 0) - thought.current) * (1 - Math.exp(-5 * delta));
         const pondering = thought.current;
 
+        mixerRef.current?.update(delta);
+        if (seated) sit(vrm);
+
+        // The mood fades back to the usual temperament when nothing new comes for a while.
+        const mood = moodOf(character.id);
+        const age = (performance.now() - mood.since) / 1000;
+        const fading = Math.min(1, Math.max(0, 1 - (age - 12) / 6));
+        const nextGesture = takeGesture(character.id);
+        if (nextGesture) animator?.playGesture(nextGesture);
+        const drift = animator?.update(delta, {
+            speaking: isSpeaking,
+            thinking: isThinking,
+            addressed: isAddressed,
+            emotion: mood.emotion,
+            intensity: mood.intensity * fading,
+        }) ?? { gazeX: 0, gazeY: 0 };
+
         if (vrm.lookAt) {
             if (userHere) camera.getWorldPosition(lookTarget.current);
             else lookTarget.current.copy(restingView);
             // Thinking: eyes drift up and to the side, away from the person, as people do.
-            lookTarget.current.addScaledVector(SCREEN_RIGHT, 0.9 * pondering);
-            lookTarget.current.y += 0.7 * pondering;
+            lookTarget.current.addScaledVector(SCREEN_RIGHT, 0.9 * pondering + drift.gazeX);
+            lookTarget.current.y += 0.7 * pondering + drift.gazeY;
             vrm.lookAt.lookAt(lookTarget.current);
         }
-
-        vrm.expressionManager?.setValue("aa", isSpeaking
-            ? 0.15 + 0.65 * Math.abs(Math.sin(time * 10))
-            : 0);
-        vrm.expressionManager?.setValue("blink", Math.sin(time * 3 + position.x * 5) > 0.97 ? 1 : 0);
-
-        for (const name of ["happy", "sad", "angry", "relaxed", "Surprised"]) {
-            vrm.expressionManager?.setValue(name, 0);
-        }
-        // The addressed friend looks a little more attentive.
-        vrm.expressionManager?.setValue(expression, expression === "relaxed" ? (isAddressed ? 0.35 : 0.2) : expression === "happy" ? 0.5 : 1);
-        // A slight frown while working something out.
-        if (pondering > 0.01) vrm.expressionManager?.setValue("angry", Math.max(vrm.expressionManager.getValue("angry") ?? 0, 0.22 * pondering));
-
-        mixerRef.current?.update(delta);
-        if (seated) sit(vrm);
         // Seated, the hips drop onto the seat (the chair's cushion top plus a little).
         if (outer.current) outer.current.position.y = FLOOR_Y - (seated ? Math.max(0, hipsHeight.current - 0.58) : 0);
         // On top of the idle animation: the head tilts and lifts a little while thinking.

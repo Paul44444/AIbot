@@ -1157,6 +1157,7 @@ import ConversationTree, { type TreeWork } from "./ConversationTree";
 import AttachmentChips from "./AttachmentChips";
 import { aiAttachmentOf, describeForAi, formatSize, prepareAttachment, storeAttachment, type Attachment, type PreparedAttachment } from "../data/attachments";
 import { uploadAttachments } from "../data/conversationSync";
+import { createMoodDirector } from "../utils/moodDirector";
 import { cleanFileName, compileLatex, compileLatexInCloud, MAX_FILE_CHARS, typeOfFile } from "../utils/fileTools";
 import { firstWords, messageKey } from "../utils/conversationTree";
 
@@ -1752,6 +1753,12 @@ export default function Chat({
     };
 
     const groupRef = useRef<GroupConversation | null>(null);
+    // Faces and gestures of the 3D characters follow the conversation (see moodDirector).
+    const moodDirectorRef = useRef<ReturnType<typeof createMoodDirector> | null>(null);
+    moodDirectorRef.current ??= createMoodDirector();
+    useEffect(() => () => { moodDirectorRef.current?.stop(); moodDirectorRef.current = null; }, []);
+    const addresseeNowRef = useRef(addressee);
+    addresseeNowRef.current = addressee;
     const settingsRef = useRef("");
     // Message id of each character's reply that is still streaming.
     const replyIdsRef = useRef(new Map<CharacterId, string>());
@@ -1792,6 +1799,7 @@ export default function Chat({
             },
             onUserText: (text, attachments) => {
                 void detectGapWords(text);
+                moodDirectorRef.current?.user(text, addresseeNowRef.current);
                 // Replies start when speech ends, so the transcript often arrives
                 // after a reply began; keep the user's line above that reply.
                 const streaming = new Set(replyIds.values());
@@ -1819,6 +1827,7 @@ export default function Chat({
                 if (!streaming.size) setSpeechPreparing(true);
             },
             onReplyDelta: (id, text) => {
+                moodDirectorRef.current?.delta(id, text);
                 updateOpenRequest((entry) => entry.firstAt ? entry : { ...entry, firstAt: Date.now(), character: entry.character ?? id });
                 let messageId = replyIds.get(id);
                 if (!messageId) {
@@ -1834,6 +1843,7 @@ export default function Chat({
                     : [...prev, { id: replyId, role: "assistant", speaker: id, content }]);
             },
             onReplyDone: (id, text) => {
+                moodDirectorRef.current?.done(id, text);
                 updateOpenRequest((entry) => ({ ...entry, firstAt: entry.firstAt ?? Date.now(), doneAt: Date.now(), character: entry.character ?? id }));
                 const replyId = replyIds.get(id);
                 replyIds.delete(id);
@@ -1844,6 +1854,7 @@ export default function Chat({
             },
             onReplyStopped: (id) => { replyIds.delete(id); },
             onSpeakingChange: (id) => {
+                moodDirectorRef.current?.speaking(id);
                 setSpeakingId(id);
                 setRealtimeSpeaking(id !== null);
                 setSpeechPlaybackState(id ? "playing" : "idle");

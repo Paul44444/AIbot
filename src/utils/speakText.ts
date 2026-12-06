@@ -1,3 +1,5 @@
+import { watchElement } from "./voiceMeter";
+const watched = new WeakSet<HTMLAudioElement>();
 export type SpeechPlaybackState = "idle" | "playing" | "paused";
 
 let activeAudio: HTMLAudioElement | null = null;
@@ -141,6 +143,10 @@ export async function seekSpeechToTextPosition(text: string, characterIndex: num
     const audio = new Audio(record.url);
     audio.playbackRate = record.speed;
     audio.preservesPitch = true;
+    if (!watched.has(audio)) {
+        watched.add(audio);
+        watchElement(audio);
+    }
     activeAudio = audio;
     activeAudioUrl = record.url;
     audio.currentTime = Math.max(0, seekTime - 0.04);
