@@ -867,7 +867,11 @@ function Character({
         const loader = new GLTFLoader();
         loader.register((parser) => new VRMLoaderPlugin(parser));
 
-        withRetries(() => loader.loadAsync(character.avatarUrl)).then(async (gltf) => {
+        // Development only: ?arkit loads the models with the added ARKit face shapes (scripts/add_arkit_shapes.py).
+        const avatarUrl = import.meta.env.DEV && new URLSearchParams(location.search).has("arkit")
+            ? character.avatarUrl.replace("/model/", "/model/arkit/")
+            : character.avatarUrl;
+        withRetries(() => loader.loadAsync(avatarUrl)).then(async (gltf) => {
             const loadedVrm = gltf.userData.vrm as VRM;
             if (cancelled) return;
             // Older (VRM 0.x) files keep the face shape names per primitive, where three.js doesn't look:
@@ -943,6 +947,7 @@ function Character({
     // Face, voice, signs of life and gestures (see avatarAnimator).
     const animator = useMemo(() => vrm ? createAvatarAnimator(vrm, TEMPERAMENT[character.id] ?? { emotion: "neutral", intensity: 0 }) : null, [vrm, character.id]);
     if (import.meta.env.DEV && animator) ((window as unknown as { __aibotAnimators?: Record<string, unknown> }).__aibotAnimators ??= {})[character.id] = animator;
+    if (import.meta.env.DEV && vrm) ((window as unknown as { __aibotVrms?: Record<string, unknown> }).__aibotVrms ??= {})[character.id] = vrm;
     const restingView = useMemo(() => viewOf(character.id, 1600, 900, seated).position, [character.id, seated]);
     /** 0–1, eases in and out: how much they look like they are thinking. */
     const thought = useRef(0);
