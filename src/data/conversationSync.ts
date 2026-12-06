@@ -203,20 +203,32 @@ export async function allConversationsForSearch(): Promise<StoredConversation[]>
     return [...local, ...[...searchCache.values()].filter((conversation) => !localIds.has(conversation.id))];
 }
 
+/** Bytes per part of a large file (base64 makes a third more: under the 4.5 MB a request may carry). */
+const FILE_PART = 2_500_000;
+
 /** Sends files dropped into conversations to the server, so other computers can download them. */
 export async function uploadAttachments() {
     if (!password()) return;
     const { pendingUploads, markUploaded } = await import("./attachments");
+    const base64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
     for (const { meta, blob } of await pendingUploads()) {
-        const data = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
-            reader.onerror = () => reject(reader.error);
-            reader.readAsDataURL(blob);
-        });
         try {
-            const result = await call<{ saved: string }>("putFile", { id: meta.id, type: meta.type, data });
-            if (!result) return;
+            // One request carries about 4.5 MB: larger files go in parts, one after the other.
+            const parts = Math.max(1, Math.ceil(blob.size / FILE_PART));
+            let saved = true;
+            for (let part = 0; part < parts && saved; part += 1) {
+                const data = await base64(blob.slice(part * FILE_PART, (part + 1) * FILE_PART));
+                const result = await call<{ saved: string }>("putFile", parts > 1
+                    ? { id: meta.id, type: meta.type, data, part, parts }
+                    : { id: meta.id, type: meta.type, data });
+                saved = Boolean(result);
+            }
+            if (!saved) return;
             await markUploaded(meta.id);
         } catch (error) {
             console.error(`Could not upload ${meta.name}:`, error);
@@ -226,10 +238,21 @@ export async function uploadAttachments() {
 
 /** A file attached on another computer, from the server. */
 export async function fetchFile(meta: { id: string; type: string }): Promise<Blob | null> {
-    const result = await call<{ type?: string; data: string }>("getFile", { id: meta.id }).catch(() => null);
+    const decode = (data: string) => Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    const result = await call<{ type?: string; data?: string; parts?: number }>("getFile", { id: meta.id }).catch(() => null);
     if (!result) return null;
-    const bytes = Uint8Array.from(atob(result.data), (char) => char.charCodeAt(0));
-    return new Blob([bytes], { type: result.type || meta.type });
+    if (result.parts) {
+        // A large file: its parts, one after the other.
+        const pieces: Uint8Array[] = [];
+        for (let part = 0; part < result.parts; part += 1) {
+            const piece = await call<{ data?: string }>("getFile", { id: meta.id, part }).catch(() => null);
+            if (!piece?.data) return null;
+            pieces.push(decode(piece.data));
+        }
+        return new Blob(pieces as BlobPart[], { type: result.type || meta.type });
+    }
+    if (!result.data) return null;
+    return new Blob([decode(result.data)], { type: result.type || meta.type });
 }
 
 export function setOwnerPassword(value: string) {

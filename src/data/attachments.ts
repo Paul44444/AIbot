@@ -15,8 +15,8 @@ export type PreparedAttachment = { meta: Attachment; blob: Blob; ai: AiAttachmen
 
 const DB_NAME = "aibotAttachments";
 const STORE = "files";
-/** The server takes files up to this size (one request may carry about 4.5 MB). */
-export const UPLOAD_LIMIT = 3_000_000;
+/** The server takes files up to this size (larger ones than a request can carry go in parts). */
+export const UPLOAD_LIMIT = 60_000_000;
 const AI_IMAGE_BYTES = 180_000;
 const TEXT_LIMIT = 60_000;
 

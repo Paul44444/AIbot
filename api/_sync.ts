@@ -32,6 +32,10 @@ const ID = /^[\w-]{1,100}$/;
 const MAX_IDS = 40;
 const filePath = (id: string) => `files/${id}`;
 const FILE_LIMIT = 3_000_000;
+/** Larger files come in parts of up to FILE_LIMIT, at most this many (about 60 MB). */
+const MAX_PARTS = 24;
+/** The entry of a file stored in parts: names how many there are. */
+const PARTS_TYPE = "application/x-aibot-parts+json";
 
 async function read<T>(pathname: string): Promise<{ value: T; etag: string } | null> {
     // The ETag for conditional writes comes from head(), the one the SDK documents for ifMatch.
@@ -149,6 +153,18 @@ export async function conversationSync(body: Record<string, unknown> | undefined
             const data = typeof body?.data === "string" ? Buffer.from(body.data, "base64") : null;
             if (!id || !data) return res.status(400).json({ error: "A file needs an id and its data" });
             if (data.length > FILE_LIMIT) return res.status(413).json({ error: "File too large" });
+            const type = typeof body?.type === "string" ? body.type.slice(0, 100) : "application/octet-stream";
+            // A large file, part by part (in order); after the last one, an entry naming the parts.
+            const parts = Number(body?.parts);
+            const part = Number(body?.part);
+            if (Number.isInteger(parts) && parts > 1) {
+                if (parts > MAX_PARTS || !Number.isInteger(part) || part < 0 || part >= parts) return res.status(400).json({ error: "Bad part" });
+                await put(`${filePath(id)}.part${part}`, data, { access: "private", contentType: "application/octet-stream", addRandomSuffix: false, allowOverwrite: true });
+                if (part === parts - 1) {
+                    await put(filePath(id), JSON.stringify({ parts, type }), { access: "private", contentType: PARTS_TYPE, addRandomSuffix: false, allowOverwrite: true });
+                }
+                return res.status(200).json({ configured: true, saved: id, part });
+            }
             await put(filePath(id), data, {
                 access: "private",
                 contentType: typeof body?.type === "string" ? body.type.slice(0, 100) : "application/octet-stream",
@@ -161,10 +177,16 @@ export async function conversationSync(body: Record<string, unknown> | undefined
         if (op === "getFile") {
             const id = typeof body?.id === "string" && ID.test(body.id) ? body.id : null;
             if (!id) return res.status(400).json({ error: "Which file?" });
-            const file = await get(filePath(id), { access: "private" }).catch(() => null);
+            const part = Number(body?.part);
+            const file = await get(Number.isInteger(part) && part >= 0 && part < MAX_PARTS ? `${filePath(id)}.part${part}` : filePath(id), { access: "private" }).catch(() => null);
             if (!file?.stream) return res.status(404).json({ error: "Not on the server" });
-            const data = Buffer.from(await new Response(file.stream).arrayBuffer()).toString("base64");
-            return res.status(200).json({ configured: true, type: file.blob.contentType, data });
+            const bytes = Buffer.from(await new Response(file.stream).arrayBuffer());
+            // A file in parts: says how many, and the browser fetches them one by one.
+            if (file.blob.contentType === PARTS_TYPE) {
+                const entry = JSON.parse(bytes.toString("utf8")) as { parts: number; type: string };
+                return res.status(200).json({ configured: true, type: entry.type, parts: entry.parts });
+            }
+            return res.status(200).json({ configured: true, type: file.blob.contentType, data: bytes.toString("base64") });
         }
         return res.status(400).json({ error: "Unknown sync operation" });
     } catch (error) {
