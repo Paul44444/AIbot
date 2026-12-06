@@ -76,7 +76,8 @@ button:focus-visible {
     bottom: 20px;
     transform: translateX(-50%);
 
-    width: min(650px, calc(100vw - 40px));
+    /* Wide on big screens, but clear of the transcript panel on the left (about 460px on each side). */
+    width: min(calc(100vw - 40px), clamp(650px, calc(100vw - 920px), 1000px));
 
     z-index: 20;
 
