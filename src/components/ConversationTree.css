@@ -53,6 +53,34 @@
 .convTreeAsk:focus-visible { opacity: 1; }
 .convTreeAsk:hover { background: rgba(255, 196, 120, 0.25); }
 @media (hover: none) { .convTreeAsk { opacity: 0.85; } }
+/* The same, sitting on the bottom edge of a long node (shown on hover; always on the newest one). */
+.convTreeAskBottom {
+    position: absolute;
+    left: 50%;
+    bottom: -12px;
+    z-index: 2;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 11px;
+    border: 1px solid rgba(255, 196, 120, 0.6);
+    border-radius: 999px;
+    color: #ffd8a6;
+    background: rgba(52, 42, 32, 0.96);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 120ms ease, background 120ms ease;
+}
+.convTreeNode:hover .convTreeAskBottom,
+.convTreeAskBottom.isLatest,
+.convTreeAskBottom:focus-visible { opacity: 1; }
+.convTreeAskBottom:hover { background: rgba(92, 70, 44, 0.98); }
+@media (hover: none) { .convTreeAskBottom { opacity: 0.85; } }
 .convTreeHere { color: #a6efc4; background: rgba(120, 220, 160, 0.12); }
 
 .convTreeFold {

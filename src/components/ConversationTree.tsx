@@ -345,6 +345,19 @@ export default function ConversationTree({
                     const folded = Boolean(fold?.folded) && !unfolded.has(key);
                     const forks = item.children.filter((child) => child !== GHOST && child !== WORK).length - 1;
                     const isCurrent = key === current;
+                    const canAsk = canBranch && Boolean(message.id || key === latest)
+                        && !(isCurrent && branchFrom) && !(composing && !branching && key === latest);
+                    const askAt = (at: string) => {
+                        setPreview(null);
+                        if (at === latest) {
+                            // The newest node: no branch, just the box right below it.
+                            if (branchFrom) onCancelBranch();
+                            setComposeLatest(true);
+                        } else {
+                            setComposeLatest(false);
+                            onBranch(at);
+                        }
+                    };
                     return (
                         <div
                             key={key}
@@ -373,17 +386,7 @@ export default function ConversationTree({
                                     : composing && !branching && key === latest ? <span className="convTreeHere">Latest</span>
                                     : (
                                         <button type="button" className="convTreeAsk"
-                                            onClick={() => {
-                                                setPreview(null);
-                                                if (key === latest) {
-                                                    // The newest node: no branch, just the box right below it.
-                                                    if (branchFrom) onCancelBranch();
-                                                    setComposeLatest(true);
-                                                } else {
-                                                    setComposeLatest(false);
-                                                    onBranch(key);
-                                                }
-                                            }}
+                                            onClick={() => askAt(key)}
                                             onMouseEnter={() => setPreview(key)} onMouseLeave={() => setPreview(null)}
                                             onFocus={() => setPreview(key)} onBlur={() => setPreview(null)}
                                             title={key === latest ? "Ask here: the conversation goes on below" : "Ask about this block: the answer branches off here"}>
@@ -427,6 +430,16 @@ export default function ConversationTree({
                                     onToggle={(open) => setAnswerOpen((map) => new Map(map).set(key, open))}>
                                     {renderContent(message)}
                                 </ClampedBody>
+                            )}
+                            {/* A second "Ask here" at the bottom edge: no scrolling back up past a long answer. */}
+                            {canAsk && (heights.get(key) ?? 0) > 150 && (
+                                <button type="button" className={`convTreeAskBottom${key === latest ? " isLatest" : ""}`}
+                                    onClick={() => askAt(key)}
+                                    onMouseEnter={() => setPreview(key)} onMouseLeave={() => setPreview(null)}
+                                    onFocus={() => setPreview(key)} onBlur={() => setPreview(null)}
+                                    title={key === latest ? "Ask here: the conversation goes on below" : "Ask about this block: the answer branches off here"}>
+                                    <CornerDownRight size={13} aria-hidden="true" /> Ask here
+                                </button>
                             )}
                             {onResizeNode && (
                                 <div className="convTreeResize" onPointerDown={(event) => startResize(event, key)}
