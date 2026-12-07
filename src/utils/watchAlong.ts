@@ -310,6 +310,8 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     return {
         /** Heard through the microphone (the video must play from the speakers, not headphones). */
         viaMicrophone,
+        /** A small picture of the video right now (null without a shared picture). */
+        still: frame,
         stop: () => stop(null),
         /** While a character speaks, their voice (also in this tab) must not become a subtitle. */
         setListening: (on: boolean) => { if (sender.track) sender.track.enabled = on; },

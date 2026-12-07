@@ -42,6 +42,8 @@ function loadIframeApi() {
 export type YouTubeHandle = {
     playback: () => VideoPlayback | null;
     pause: () => void;
+    /** Watching along: a small picture of the video right now. */
+    still: () => string | null;
 };
 
 type ApiError = "missing_key" | "quota" | "failed";
@@ -96,6 +98,7 @@ export default function YouTubePanel({
     onPlayingChange,
     onHeard,
     onMoment,
+    onWatchingChange,
 }: {
     ref?: Ref<YouTubeHandle>;
     request: YouTubeRequest | null;
@@ -110,6 +113,8 @@ export default function YouTubePanel({
     /** Watching along: a line the video just said, and a moment a friend would comment on. */
     onHeard: (line: string) => void;
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    /** Watching along: "tab" hears the video by itself (the microphone stays free for talking), "microphone" through it. */
+    onWatchingChange: (mode: "tab" | "microphone" | null) => void;
 }) {
     const [query, setQuery] = useState("");
     const [tab, setTab] = useState<Tab | null>(request?.feed ?? "trending");
@@ -123,14 +128,16 @@ export default function YouTubePanel({
     const playerElement = useRef<HTMLDivElement>(null);
     const [subtitleHost, setSubtitleHost] = useState<HTMLDivElement | null>(null);
     const player = useRef<YTPlayer | null>(null);
-    const callbacks = useRef({ onPlayingChange });
-    callbacks.current = { onPlayingChange };
+    const callbacks = useRef({ onPlayingChange, onWatchingChange });
+    callbacks.current = { onPlayingChange, onWatchingChange };
+    const still = useRef<(() => string | null) | null>(null);
 
     useImperativeHandle(ref, () => ({
         playback: () => player.current && video
             ? { seconds: player.current.getCurrentTime(), playing: player.current.getPlayerState() === 1 }
             : null,
         pause: () => player.current?.pauseVideo(),
+        still: () => still.current?.() ?? null,
     }), [video]);
 
     const run = async (load: () => Promise<void>) => {
@@ -230,6 +237,7 @@ export default function YouTubePanel({
         player.current?.destroy();
         player.current = null;
         callbacks.current.onPlayingChange(false);
+        callbacks.current.onWatchingChange(null);
     }, []);
 
     useEffect(() => {
@@ -289,6 +297,10 @@ export default function YouTubePanel({
                             speaking={duck}
                             onHeard={onHeard}
                             onMoment={onMoment}
+                            onSession={(session) => {
+                                still.current = session?.still ?? null;
+                                callbacks.current.onWatchingChange(session ? session.viaMicrophone ? "microphone" : "tab" : null);
+                            }}
                         />
                     )}
                     {video && (

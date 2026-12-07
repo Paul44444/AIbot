@@ -1739,6 +1739,9 @@ export default function Chat({
     const [outside, setOutside] = useState(false);
     const [video, setVideo] = useState<VideoDetails | null>(null);
     const [videoPlaying, setVideoPlaying] = useState(false);
+    // Watching along with the tab's own sound: the microphone stays on while the video plays, for talking alongside.
+    const [watchMode, setWatchMode] = useState<"tab" | "microphone" | null>(null);
+    const talkAlong = watchMode === "tab";
     const youtubeRef = useRef<YouTubeHandle>(null);
     const videoRef = useRef<VideoDetails | null>(null);
     videoRef.current = video;
@@ -1904,6 +1907,7 @@ export default function Chat({
         group.setBrainModel("smyth", smythModelRef.current === REALTIME_MODEL ? null : smythModelRef.current);
         group.updateSettings(settingsRef.current, speechRateRef.current, transcriptionLanguage(speechLanguageRef.current));
         if (videoRef.current) group.setVideoContext(videoContext(videoRef.current), videoPosition);
+        group.setWatchTalk(watchTalkRef.current);
         // A saved conversation that is being continued: the group knows what was said.
         if (historySeedRef.current) {
             group.seedHistory(historySeedRef.current);
@@ -1956,7 +1960,7 @@ export default function Chat({
         const group = ensureGroup();
 
         // The mic pauses while a video plays; pressing it means "pause and let me talk".
-        if (videoPlaying) {
+        if (videoPlaying && !talkAlong) {
             youtubeRef.current?.pause();
             if (microphoneEnabled) return;
         }
@@ -1992,9 +1996,15 @@ export default function Chat({
 
     // The browser cannot cancel the YouTube player's sound from the microphone,
     // so the mic pauses while a video plays; otherwise the group answers the video.
+    // Watching along with the tab's sound is different: the video is heard from the tab, and what the microphone
+    // picks up of it is told apart from the user (GroupConversation.handleWatchTalk).
     useEffect(() => {
-        if (microphoneEnabled) groupRef.current?.setMicrophoneMuted(videoPlaying);
-    }, [videoPlaying, microphoneEnabled]);
+        if (microphoneEnabled) groupRef.current?.setMicrophoneMuted(videoPlaying && !talkAlong);
+    }, [videoPlaying, microphoneEnabled, talkAlong]);
+    const watchTalk = useMemo(() => talkAlong ? { still: () => youtubeRef.current?.still() ?? null } : null, [talkAlong]);
+    const watchTalkRef = useRef(watchTalk);
+    watchTalkRef.current = watchTalk;
+    useEffect(() => { groupRef.current?.setWatchTalk(watchTalk); }, [watchTalk]);
 
     const lastMessageCountRef = useRef(0);
 
@@ -2660,7 +2670,7 @@ ${topicGuidance}
                         ref={youtubeRef}
                         request={youtubeRequest}
                         duck={realtimeSpeaking}
-                        micPaused={microphoneEnabled && videoPlaying}
+                        micPaused={microphoneEnabled && videoPlaying && !talkAlong}
                         addressee={addressee}
                         onHeard={(line) => groupRef.current?.noteVideoHeard(line)}
                         onMoment={(who, about, frame) => void ensureGroup().commentOnVideo(who, about, frame).catch((error) => console.error("Video comment failed:", error))}
@@ -2671,6 +2681,7 @@ ${topicGuidance}
                         }}
                         onVideoChange={setVideo}
                         onPlayingChange={setVideoPlaying}
+                        onWatchingChange={setWatchMode}
                     />
                 </Suspense>
             )}

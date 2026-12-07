@@ -67,6 +67,7 @@ export default function WatchAlong({
     speaking,
     onHeard,
     onMoment,
+    onSession,
 }: {
     videoTitle: string;
     /** Where the subtitles go: over the bottom of the video, like real subtitles. */
@@ -78,6 +79,8 @@ export default function WatchAlong({
     speaking: boolean;
     onHeard: (line: string) => void;
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    /** Watching along started (with the tab's own sound, or through the microphone) or ended. */
+    onSession: (session: { viaMicrophone: boolean; still: () => string | null } | null) => void;
 }) {
     const [settings, setSettings] = useState(loadSettings);
     const [session, setSession] = useState<Session | null>(null);
@@ -128,6 +131,12 @@ export default function WatchAlong({
     };
 
     useEffect(() => { session?.setListening(!speaking); }, [session, speaking]);
+    const reportSession = useRef(onSession);
+    reportSession.current = onSession;
+    useEffect(() => {
+        reportSession.current(session ? { viaMicrophone: session.viaMicrophone, still: session.still } : null);
+    }, [session]);
+    useEffect(() => () => reportSession.current(null), []);
     useEffect(() => () => session?.stop(), [session]);
 
     // While the mouse is on a word, the lines stay put (new ones would move the word away).
@@ -178,6 +187,9 @@ export default function WatchAlong({
                 </label>
             </div>
             {error && <p className="watchError" role="status">{error}</p>}
+            {session && !session.viaMicrophone && (
+                <p className="watchNote">You can talk with the friends while the video plays: switch the microphone on (headphones work best).</p>
+            )}
             {session?.viaMicrophone && (
                 <p className="watchNote" role="status">
                     Listening through the microphone (no tab sound was shared): play the video through the speakers, not

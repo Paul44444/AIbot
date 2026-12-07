@@ -91,6 +91,8 @@ function gistOfThoughts(text: string) {
 }
 
 const HISTORY_FOR_LATE_JOINERS = 12;
+/** How a character talks while a watched-along video plays on. */
+const WATCH_TALK_NOTE = "[You are watching the video together; it keeps playing while you talk. Answer like a friend on the sofa: one or two short, casual sentences, about what is on screen or was just said when that fits. No lectures, no summaries.]";
 /** Lines of a watched-along video a character's own model reads (about the last ten minutes of talk). */
 const VIDEO_HEARD_KEPT = 120;
 /** Lines of the conversation a character's own model reads for each reply. */
@@ -327,6 +329,12 @@ export class GroupConversation {
      * the user's, not their own voice coming back from the speakers into the microphone (echo).
      */
     private bargeInPending = false;
+    /**
+     * Talking while a watched-along video plays (its sound comes from the shared tab, the microphone is free for the
+     * user): nobody answers or stops by themselves on hearing speech; a line is answered only when it is not the
+     * video coming through the microphone, and briefly, while the video plays on.
+     */
+    private watchTalk: { still: () => string | null } | null = null;
 
     private callbacks: GroupCallbacks;
     private signal: AbortSignal;
@@ -685,6 +693,54 @@ export class GroupConversation {
         if (!this.patients) for (const id of this.ready.keys()) this.inject(id, line);
     }
 
+    setWatchTalk(talk: { still: () => string | null } | null) {
+        if (Boolean(talk) === Boolean(this.watchTalk)) {
+            this.watchTalk = talk;
+            return;
+        }
+        this.watchTalk = talk;
+        for (const [id, session] of this.ready) this.sendInstructions(id, session);
+    }
+
+    /** A line the user said while watching along: answered unless it was the video (or a character) heard again. */
+    private async handleWatchTalk(heardBy: CharacterId, text: string) {
+        // The video's own transcript of the same moment arrives about as late as the microphone's.
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        if (this.signal.aborted || !this.watchTalk) return;
+        const video = this.videoHeard.slice(-6).map((line) => line.replace(/^\[[\d:]+\]\s*/, "")).join(" ");
+        const saying = this.performance ? this.performance.pieces.map((piece) => piece.text).join(" ") : "";
+        if (isEcho(text, `${video} ${saying}`)) return;
+        const target = addressedCharacter(text) ?? heardBy;
+        // Talking over a character: they stop, as a friend would.
+        this.interruptAll();
+        this.callbacks.onHands([]);
+        if (target !== this.addressee) await this.setAddressee(target);
+        const frame = this.watchTalk.still();
+        if (this.hasBrain(target)) {
+            this.recordUserLine(text, target, heardBy);
+            this.callbacks.onUserText(text);
+            this.videoFrame = frame;
+            void this.think(target, { quick: true });
+            return;
+        }
+        const session = await this.connect(target);
+        if (this.signal.aborted) return;
+        this.tellVideoPosition(target);
+        this.recordUserLine(text, target, heardBy);
+        this.callbacks.onUserText(text);
+        if (frame) {
+            session.dc.send(JSON.stringify({
+                type: "conversation.item.create",
+                item: { type: "message", role: "user", content: [
+                    { type: "input_text", text: "[The video on screen right now]" },
+                    { type: "input_image", image_url: frame },
+                ] },
+            }));
+        }
+        this.inject(target, WATCH_TALK_NOTE);
+        session.dc.send(JSON.stringify({ type: "response.create", response: { output_modalities: this.outputs(target) } }));
+    }
+
     /** Watching along: a line the video just said; everyone hears it, as they would on the sofa. */
     noteVideoHeard(line: string) {
         if (!this.videoContext || this.patients) return;
@@ -844,8 +900,9 @@ export class GroupConversation {
                     // Guessing the language per utterance mistakes short or quiet German for Japanese or Swedish.
                     input: {
                         transcription: { model: "gpt-4o-mini-transcribe", ...(this.transcriptionLanguage ? { language: this.transcriptionLanguage } : {}) },
-                        // Answers by itself again, in case a text model wrote this character's replies before.
-                        turn_detection: { type: "server_vad", create_response: true, interrupt_response: true },
+                        // Answers by itself again, in case a text model wrote this character's replies before;
+                        // not while watching along (what it hears may be the video: see handleWatchTalk).
+                        turn_detection: { type: "server_vad", create_response: !this.watchTalk, interrupt_response: !this.watchTalk },
                     },
                     output: { speed: this.speed },
                 },
@@ -934,6 +991,8 @@ export class GroupConversation {
     }
 
     private handleUserSpeechStart() {
+        // Could be the video through the microphone: decided once the words are known (handleWatchTalk).
+        if (this.watchTalk) return;
         if (this.hasBrain(this.addressee)) warmUpBrain();
         // The addressed session handles its own barge-in; silence everyone else.
         this.interruptAll(this.addressee);
@@ -952,6 +1011,10 @@ export class GroupConversation {
     }
 
     private handleUserTranscript(heardBy: CharacterId, text: string) {
+        if (this.watchTalk) {
+            void this.handleWatchTalk(heardBy, text);
+            return;
+        }
         if (this.bargeInPending) {
             this.bargeInPending = false;
             if (this.voicing === heardBy) {
@@ -1485,6 +1548,7 @@ export class GroupConversation {
         if (this.videoContext) input.push({ role: "developer", content: this.videoContext });
         const position = this.videoContext && !this.patients ? this.videoPosition?.() : null;
         if (position) input.push({ role: "developer", content: `[Video position] ${position}` });
+        if (this.watchTalk) input.push({ role: "developer", content: WATCH_TALK_NOTE });
         if (this.videoHeard.length) input.push({ role: "developer", content: `[What the video said so far while you watched together, the newest last]\n${this.videoHeard.join("\n")}` });
         if (this.videoFrame) {
             input.push({ role: "user", content: [{ type: "input_text", text: "[The video on screen right now]" }, { type: "input_image", image_url: this.videoFrame, detail: "low" }] });
