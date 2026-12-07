@@ -70,19 +70,35 @@ function transcriptionSettings(language: string) {
 }
 
 export async function startWatchAlong(options: WatchAlongOptions) {
-    const stream = await navigator.mediaDevices.getDisplayMedia({
+    // Only Chrome and Edge can share a tab's sound. Safari and Firefox share no sound at all: there the video is
+    // heard through the microphone straight away (and no picture is asked for).
+    const tabSound = "userAgentData" in navigator;
+    const stream = tabSound ? await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 4 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
         // Chrome: offer this very tab first; the video plays inside it.
         preferCurrentTab: true,
         selfBrowserSurface: "include",
         surfaceSwitching: "exclude",
-        systemAudio: "exclude",
-    } as DisplayMediaStreamOptions);
-    const audioTrack = stream.getAudioTracks()[0];
+        // A whole screen or a window has no tab sound; where the system allows, its sound can be shared instead.
+        systemAudio: "include",
+        windowAudio: "window",
+    } as DisplayMediaStreamOptions) : new MediaStream();
+    // No sound shared (a window or screen on a Mac, or the switch was off): listen through the microphone,
+    // to the video playing from the speakers. Without echo cancellation, which would remove exactly that sound.
+    let audioTrack = stream.getAudioTracks()[0];
+    const viaMicrophone = !audioTrack;
     if (!audioTrack) {
-        stream.getTracks().forEach((track) => track.stop());
-        throw new Error("No sound was shared. Share this tab again and leave “Also share tab audio” switched on.");
+        try {
+            const microphone = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+            });
+            audioTrack = microphone.getAudioTracks()[0];
+            stream.addTrack(audioTrack);
+        } catch {
+            stream.getTracks().forEach((track) => track.stop());
+            throw new Error("No sound to listen to: share this tab with “Also share tab audio” switched on (Chrome or Edge), or allow the microphone.");
+        }
     }
 
     const abort = new AbortController();
@@ -292,6 +308,8 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     }
 
     return {
+        /** Heard through the microphone (the video must play from the speakers, not headphones). */
+        viaMicrophone,
         stop: () => stop(null),
         /** While a character speaks, their voice (also in this tab) must not become a subtitle. */
         setListening: (on: boolean) => { if (sender.track) sender.track.enabled = on; },

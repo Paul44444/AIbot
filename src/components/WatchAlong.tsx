@@ -178,6 +178,13 @@ export default function WatchAlong({
                 </label>
             </div>
             {error && <p className="watchError" role="status">{error}</p>}
+            {session?.viaMicrophone && (
+                <p className="watchNote" role="status">
+                    Listening through the microphone (no tab sound was shared): play the video through the speakers, not
+                    headphones. Directly, without the microphone, works in Chrome or Edge: share a Chrome tab (“this tab”)
+                    and leave “Also share tab audio” on.
+                </p>
+            )}
             {session && subtitleHost && createPortal(
                 <div className="watchSubtitles" aria-live="polite">
                     {shown.length === 0 && <p className="watchWaiting">Listening… subtitles appear a moment after something is said.</p>}
