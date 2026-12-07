@@ -705,6 +705,74 @@ button:focus-visible {
 .ytWatch[hidden] { display: none; }
 .ytPlayerFrame { position: relative; overflow: hidden; border-radius: 12px; aspect-ratio: 16 / 9; background: #000; }
 .ytPlayerFrame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Watching along: controls and live subtitles under the player (WatchAlong.tsx). */
+.watchAlong { margin-top: 8px; }
+.watchBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; color: rgba(255, 255, 255, 0.7); }
+.watchBar label { display: inline-flex; align-items: center; gap: 5px; }
+.watchBar select {
+    padding: 3px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    color: white;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 12px;
+}
+.watchBar select option { color: black; }
+.watchToggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 999px;
+    color: white;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 13px;
+    font-weight: 600;
+}
+.watchToggle.isOn { border-color: #e5484d; background: rgba(229, 72, 77, 0.25); }
+.watchShow { display: inline-flex; gap: 4px; }
+.watchShow button {
+    padding: 3px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    color: rgba(255, 255, 255, 0.55);
+    background: transparent;
+    font-size: 12px;
+}
+.watchShow button[aria-pressed="true"] { color: white; border-color: rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.1); }
+.watchError { margin: 6px 0 0; color: #ffb3b5; font-size: 12px; }
+/* Over the bottom of the video, above YouTube's controls; only the words take the mouse (the rest clicks through). */
+.watchSubtitleHost { position: absolute; right: 4%; bottom: 13%; left: 4%; z-index: 1; pointer-events: none; }
+.watchSubtitles { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; text-shadow: 0 1px 3px #000; }
+.watchLine { padding: 4px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.62); }
+.watchWaiting { margin: 0; padding: 3px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); color: rgba(255, 255, 255, 0.55); font-size: 13px; }
+.watchLine.isOlder { opacity: 0.5; }
+.watchLine p { margin: 0; }
+.watchOriginal { font-size: 22px; line-height: 1.35; }
+.watchLine.isOlder .watchOriginal { font-size: 16px; }
+.watchLine.isPartial .watchOriginal { color: rgba(255, 255, 255, 0.75); }
+.watchRomanization { color: #ffd88a; font-size: 14px; }
+.watchTranslation { color: rgba(255, 255, 255, 0.8); font-size: 14px; font-style: italic; }
+.watchWords { position: relative; }
+.watchWord { border-radius: 3px; cursor: help; pointer-events: auto; }
+.watchWord:hover { background: rgba(255, 216, 138, 0.25); }
+.watchWordInfo {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    z-index: 2;
+    max-width: 420px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(20, 20, 24, 0.95);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform: translateX(-50%);
+}
+.watchWordInfo strong { color: #ffd88a; }
 .ytInfo h2 { margin: 10px 0 4px; font-size: 17px; line-height: 1.3; }
 .ytMeta { margin: 0 0 8px; color: rgba(255, 255, 255, 0.65); font-size: 13px; }
 .ytNowChapter { color: #ffb3b5; }

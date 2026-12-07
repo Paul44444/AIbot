@@ -18,6 +18,7 @@ import {
     type ConversationMode,
     characterInstructions,
     interjectionInstructions,
+    videoCommentInstructions,
     withoutStageDirections,
     type CharacterId,
 } from "../data/characters";
@@ -90,6 +91,8 @@ function gistOfThoughts(text: string) {
 }
 
 const HISTORY_FOR_LATE_JOINERS = 12;
+/** Lines of a watched-along video a character's own model reads (about the last ten minutes of talk). */
+const VIDEO_HEARD_KEPT = 120;
 /** Lines of the conversation a character's own model reads for each reply. */
 const BRAIN_HISTORY = 60;
 /** How long the fast model may take to decide; the big model usually starts writing about then. */
@@ -304,6 +307,12 @@ export class GroupConversation {
     private videoContext: string | null = null;
     /** Where the user is in that video right now, told before each of their turns. */
     private videoPosition: (() => string | null) | null = null;
+    /** Watching along: what the video said so far (timestamped lines, the newest last). */
+    private videoHeard: string[] = [];
+    /** Watching along: a still of the video, shown with the next comment of a character with their own model. */
+    private videoFrame: string | null = null;
+    /** Who just commented on the video by themselves: the others don't raise their hands after that (the video plays on). */
+    private videoCommenter: CharacterId | null = null;
 
     private callbacks: GroupCallbacks;
     private signal: AbortSignal;
@@ -656,8 +665,43 @@ export class GroupConversation {
         if (context === this.videoContext) return;
         this.videoContext = context;
         this.videoPosition = position;
+        this.videoHeard = [];
+        this.videoFrame = null;
         const line = context ?? "[Video] The user closed the video.";
         if (!this.patients) for (const id of this.ready.keys()) this.inject(id, line);
+    }
+
+    /** Watching along: a line the video just said; everyone hears it, as they would on the sofa. */
+    noteVideoHeard(line: string) {
+        if (!this.videoContext || this.patients) return;
+        this.videoHeard.push(line);
+        if (this.videoHeard.length > VIDEO_HEARD_KEPT) this.videoHeard.splice(0, this.videoHeard.length - VIDEO_HEARD_KEPT);
+        for (const id of this.ready.keys()) this.inject(id, `[The video says] ${line}`);
+    }
+
+    /** Watching along: a character says something about the moment the video is at. */
+    async commentOnVideo(id: CharacterId, about: string, frame: string | null) {
+        // Not over someone else (or while the user is being answered).
+        if (this.speaking || this.voicing || this.thinking.size || this.sketching || this.patients) return;
+        this.videoCommenter = id;
+        const instructions = videoCommentInstructions(CHARACTER_BY_ID[id], this.settingsWithMemory(), about, this.hasBrain(id));
+        if (this.hasBrain(id)) {
+            this.videoFrame = frame;
+            void this.think(id, { instructions, quick: true });
+            return;
+        }
+        const session = await this.connect(id);
+        if (this.signal.aborted || this.speaking || this.voicing) return;
+        if (frame) {
+            session.dc.send(JSON.stringify({
+                type: "conversation.item.create",
+                item: { type: "message", role: "user", content: [
+                    { type: "input_text", text: "[The video on screen right now]" },
+                    { type: "input_image", image_url: frame },
+                ] },
+            }));
+        }
+        session.dc.send(JSON.stringify({ type: "response.create", response: { output_modalities: this.outputs(id), instructions } }));
     }
 
     /** Tells the addressed character where the user is in the video, right before their turn. */
@@ -829,6 +873,7 @@ export class GroupConversation {
     }
 
     private recordUserLine(text: string, to: CharacterId, heardBy: CharacterId, attachments: AiAttachment[] = []) {
+        this.videoCommenter = null;
         const speaker = `User to ${CHARACTER_BY_ID[to].name}`;
         this.addLine(speaker, text);
         if (attachments.length) this.lines[this.lines.length - 1].attachments = attachments;
@@ -1413,6 +1458,11 @@ export class GroupConversation {
         if (this.videoContext) input.push({ role: "developer", content: this.videoContext });
         const position = this.videoContext && !this.patients ? this.videoPosition?.() : null;
         if (position) input.push({ role: "developer", content: `[Video position] ${position}` });
+        if (this.videoHeard.length) input.push({ role: "developer", content: `[What the video said so far while you watched together, the newest last]\n${this.videoHeard.join("\n")}` });
+        if (this.videoFrame) {
+            input.push({ role: "user", content: [{ type: "input_text", text: "[The video on screen right now]" }, { type: "input_image", image_url: this.videoFrame, detail: "low" }] });
+            this.videoFrame = null;
+        }
 
         // A call without its result (the user moved on before the sketch was done) would be rejected.
         const tools = this.toolItems.get(id) ?? [];
@@ -1447,6 +1497,10 @@ export class GroupConversation {
 
     private async askDirector(lastSpeakerId: CharacterId) {
         const run = ++this.directorRun;
+        if (this.videoCommenter === lastSpeakerId) {
+            this.videoCommenter = null;
+            return;
+        }
         // Other patients don't chime in on a consultation.
         if (this.patients) return;
         try {

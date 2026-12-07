@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import { ArrowLeft, ChevronDown, ChevronUp, MicOff, Search, Sparkles, X } from "lucide-react";
 import { formatTime, videoIdFromUrl, type VideoDetails, type VideoPlayback, type VideoSummary } from "../types/youtube";
 import { CHARACTERS, CHARACTER_BY_ID, type CharacterId } from "../data/characters";
+import WatchAlong from "./WatchAlong";
 
 /** Opening the viewer from a character's PC: their feed, maybe a video right away. */
 export type YouTubeRequest = { feed: CharacterId; videoId?: string; nonce: number };
@@ -89,18 +90,26 @@ export default function YouTubePanel({
     request,
     duck,
     micPaused,
+    addressee,
     onClose,
     onVideoChange,
     onPlayingChange,
+    onHeard,
+    onMoment,
 }: {
     ref?: Ref<YouTubeHandle>;
     request: YouTubeRequest | null;
     /** Lower the video while a character is speaking. */
     duck: boolean;
     micPaused: boolean;
+    /** Whom the user talks with (they comment first when watching along). */
+    addressee: CharacterId;
     onClose: () => void;
     onVideoChange: (video: VideoDetails | null) => void;
     onPlayingChange: (playing: boolean) => void;
+    /** Watching along: a line the video just said, and a moment a friend would comment on. */
+    onHeard: (line: string) => void;
+    onMoment: (who: CharacterId, about: string, frame: string | null) => void;
 }) {
     const [query, setQuery] = useState("");
     const [tab, setTab] = useState<Tab | null>(request?.feed ?? "trending");
@@ -112,6 +121,7 @@ export default function YouTubePanel({
     const [showDescription, setShowDescription] = useState(false);
     const [position, setPosition] = useState(0);
     const playerElement = useRef<HTMLDivElement>(null);
+    const [subtitleHost, setSubtitleHost] = useState<HTMLDivElement | null>(null);
     const player = useRef<YTPlayer | null>(null);
     const callbacks = useRef({ onPlayingChange });
     callbacks.current = { onPlayingChange };
@@ -268,7 +278,19 @@ export default function YouTubePanel({
             <div className="ytBody">
                 {/* The player element stays mounted so the iframe survives going back to results. */}
                 <div className="ytWatch" hidden={!video}>
-                    <div className="ytPlayerFrame"><div ref={playerElement} /></div>
+                    <div className="ytPlayerFrame"><div ref={playerElement} /><div className="watchSubtitleHost" ref={setSubtitleHost} /></div>
+                    {video && (
+                        <WatchAlong
+                            videoTitle={`"${video.title}" by ${video.channelTitle}`}
+                            subtitleHost={subtitleHost}
+                            playback={() => player.current ? { seconds: player.current.getCurrentTime(), playing: player.current.getPlayerState() === 1 } : null}
+                            playerRect={() => playerElement.current?.parentElement?.getBoundingClientRect() ?? null}
+                            addressee={addressee}
+                            speaking={duck}
+                            onHeard={onHeard}
+                            onMoment={onMoment}
+                        />
+                    )}
                     {video && (
                         <div className="ytInfo">
                             <h2>{video.title}</h2>

@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Eye, EyeOff } from "lucide-react";
+import type { CharacterId } from "../data/characters";
+import { startWatchAlong, type Commentary, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
+import { lookupWordInfo, type WordInfo } from "../utils/wordLookup";
+
+// Under the YouTube player: "Watch along" lets the characters watch live (see utils/watchAlong), with
+// subtitles made from what the video says: the line itself, how to pronounce it and a translation.
+
+const LANGUAGES: [string, string][] = [
+    ["", "Detect"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"], ["en", "English"], ["es", "Español"],
+    ["fr", "Français"], ["de", "Deutsch"], ["it", "Italiano"], ["pt", "Português"], ["ru", "Русский"],
+];
+const TARGETS = ["English", "German"];
+
+type Settings = {
+    language: string;
+    target: string;
+    original: boolean;
+    romanization: boolean;
+    translation: boolean;
+    commentary: Commentary;
+};
+const SETTINGS_KEY = "watchAlong";
+const DEFAULTS: Settings = { language: "", target: "English", original: true, romanization: true, translation: true, commentary: "sometimes" };
+
+function loadSettings(): Settings {
+    try {
+        return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<Settings> };
+    } catch {
+        return DEFAULTS;
+    }
+}
+
+function Words({ text, language, onHover }: { text: string; language: string; onHover: (on: boolean) => void }) {
+    const [word, setWord] = useState<{ text: string; info?: WordInfo } | null>(null);
+    const segmenter = useRef(new Intl.Segmenter(language || undefined, { granularity: "word" }));
+    const show = (segment: string) => {
+        onHover(true);
+        setWord({ text: segment });
+        lookupWordInfo(segment, text)
+            .then((info) => setWord((current) => current?.text === segment ? { text: segment, info } : current))
+            .catch(() => {});
+    };
+    return (
+        <span className="watchWords" onMouseLeave={() => { setWord(null); onHover(false); }}>
+            {Array.from(segmenter.current.segment(text)).map((part, index) => part.isWordLike
+                ? <span key={index} className="watchWord" onMouseEnter={() => show(part.segment)} onClick={() => show(part.segment)}>{part.segment}</span>
+                : <span key={index}>{part.segment}</span>)}
+            {word && (
+                <span className="watchWordInfo" role="status">
+                    <strong>{word.text}</strong>
+                    {word.info ? <> {word.info.pronunciation} · {word.info.translation}</> : " …"}
+                </span>
+            )}
+        </span>
+    );
+}
+
+export default function WatchAlong({
+    videoTitle,
+    subtitleHost,
+    playback,
+    playerRect,
+    addressee,
+    speaking,
+    onHeard,
+    onMoment,
+}: {
+    videoTitle: string;
+    /** Where the subtitles go: over the bottom of the video, like real subtitles. */
+    subtitleHost: HTMLElement | null;
+    playback: () => { seconds: number; playing: boolean } | null;
+    playerRect: () => DOMRect | null;
+    addressee: CharacterId;
+    /** A character is talking (their voice is in this tab too and must not be written down). */
+    speaking: boolean;
+    onHeard: (line: string) => void;
+    onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+}) {
+    const [settings, setSettings] = useState(loadSettings);
+    const [session, setSession] = useState<Session | null>(null);
+    const [starting, setStarting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [lines, setLines] = useState<SubtitleLine[]>([]);
+    // The session reads the newest values through this.
+    const live = useRef({ settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment });
+    live.current = { settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment };
+
+    const change = (patch: Partial<Settings>) => {
+        const next = { ...settings, ...patch };
+        setSettings(next);
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    };
+
+    const start = async () => {
+        setError(null);
+        setStarting(true);
+        try {
+            const started = await startWatchAlong({
+                language: settings.language,
+                target: settings.target,
+                gloss: () => live.current.settings.romanization || live.current.settings.translation,
+                commentary: () => live.current.settings.commentary,
+                playback: () => live.current.playback(),
+                playerRect: () => live.current.playerRect(),
+                video: () => live.current.videoTitle,
+                addressee: () => live.current.addressee,
+                learning: () => live.current.settings.romanization || live.current.settings.translation,
+                onLines: setLines,
+                onHeard: (line) => live.current.onHeard(line),
+                onMoment: (who, about, frame) => live.current.onMoment(who, about, frame),
+                onEnded: (reason) => {
+                    setSession(null);
+                    if (reason) setError(reason);
+                },
+            });
+            setLines([]);
+            setSession(started);
+        } catch (failure) {
+            const name = (failure as Error).name;
+            // Cancelling the share dialog is no error.
+            if (name !== "NotAllowedError" && name !== "AbortError") setError((failure as Error).message);
+        } finally {
+            setStarting(false);
+        }
+    };
+
+    useEffect(() => { session?.setListening(!speaking); }, [session, speaking]);
+    useEffect(() => () => session?.stop(), [session]);
+
+    // While the mouse is on a word, the lines stay put (new ones would move the word away).
+    const [held, setHeld] = useState<string[] | null>(null);
+    const latest = lines.filter((line) => line.text.trim()).slice(-2);
+    const shown = held ? held.map((id) => lines.find((line) => line.id === id)).filter((line): line is SubtitleLine => Boolean(line)) : latest;
+    const hold = (on: boolean) => setHeld(on ? (current) => current ?? latest.map((line) => line.id) : null);
+
+    return (
+        <div className="watchAlong">
+            <div className="watchBar">
+                <button
+                    type="button"
+                    className={`watchToggle${session ? " isOn" : ""}`}
+                    onClick={() => session ? session.stop() : void start()}
+                    disabled={starting}
+                    title={session ? "Stop watching along" : "The friends watch along: share this tab (with its sound) once"}
+                >
+                    {session ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                    {session ? "Stop watching along" : starting ? "Starting…" : "Watch along"}
+                </button>
+                <label>
+                    Video
+                    <select value={settings.language} onChange={(event) => change({ language: event.target.value })} disabled={Boolean(session)}>
+                        {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                    </select>
+                </label>
+                <label>
+                    Translate to
+                    <select value={settings.target} onChange={(event) => change({ target: event.target.value })} disabled={Boolean(session)}>
+                        {TARGETS.map((target) => <option key={target} value={target}>{target}</option>)}
+                    </select>
+                </label>
+                <span className="watchShow" role="group" aria-label="Subtitle lines">
+                    {(["original", "romanization", "translation"] as const).map((key) => (
+                        <button type="button" key={key} aria-pressed={settings[key]} onClick={() => change({ [key]: !settings[key] })}>
+                            {key === "original" ? "Text" : key === "romanization" ? "Pinyin / reading" : "Translation"}
+                        </button>
+                    ))}
+                </span>
+                <label>
+                    Comments
+                    <select value={settings.commentary} onChange={(event) => change({ commentary: event.target.value as Commentary })}>
+                        <option value="off">Off</option>
+                        <option value="sometimes">Sometimes</option>
+                        <option value="often">Often</option>
+                    </select>
+                </label>
+            </div>
+            {error && <p className="watchError" role="status">{error}</p>}
+            {session && subtitleHost && createPortal(
+                <div className="watchSubtitles" aria-live="polite">
+                    {shown.length === 0 && <p className="watchWaiting">Listening… subtitles appear a moment after something is said.</p>}
+                    {shown.map((line, index) => (
+                        <div key={line.id} className={`watchLine${index < shown.length - 1 ? " isOlder" : ""}${line.final ? "" : " isPartial"}`}>
+                            {settings.original && (
+                                <p className="watchOriginal">
+                                    {line.final ? <Words text={line.original ?? line.text} language={settings.language} onHover={hold} /> : line.text}
+                                </p>
+                            )}
+                            {settings.romanization && line.romanization && <p className="watchRomanization">{line.romanization}</p>}
+                            {settings.translation && line.translation && <p className="watchTranslation">{line.translation}</p>}
+                        </div>
+                    ))}
+                </div>,
+                subtitleHost,
+            )}
+        </div>
+    );
+}

@@ -2661,6 +2661,9 @@ ${topicGuidance}
                         request={youtubeRequest}
                         duck={realtimeSpeaking}
                         micPaused={microphoneEnabled && videoPlaying}
+                        addressee={addressee}
+                        onHeard={(line) => groupRef.current?.noteVideoHeard(line)}
+                        onMoment={(who, about, frame) => void ensureGroup().commentOnVideo(who, about, frame).catch((error) => console.error("Video comment failed:", error))}
                         onClose={() => {
                             setYoutubeOpen(false);
                             setVideo(null);
