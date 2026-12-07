@@ -218,6 +218,15 @@ async function streamVoice(url: string, audio: HTMLAudioElement, signal: AbortSi
     if (source.readyState === "open") source.endOfStream();
 }
 
+/** Whether what the microphone heard is mostly words the character is saying right now (their voice from the speakers). */
+export function isEcho(heard: string, saying: string) {
+    const words = (text: string) => text.toLowerCase().normalize("NFKC").match(/\p{Script=Han}|[\p{L}\p{N}']+/gu) ?? [];
+    const heardWords = words(heard);
+    if (!heardWords.length || !saying) return false;
+    const said = new Set(words(saying));
+    return heardWords.filter((word) => said.has(word)).length / heardWords.length >= 0.6;
+}
+
 function waitForOpen(dc: RTCDataChannel) {
     if (dc.readyState === "open") return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
@@ -313,6 +322,11 @@ export class GroupConversation {
     private videoFrame: string | null = null;
     /** Who just commented on the video by themselves: the others don't raise their hands after that (the video plays on). */
     private videoCommenter: CharacterId | null = null;
+    /**
+     * Speech was heard while the addressed character's voice played: they stop only once the words turn out to be
+     * the user's, not their own voice coming back from the speakers into the microphone (echo).
+     */
+    private bargeInPending = false;
 
     private callbacks: GroupCallbacks;
     private signal: AbortSignal;
@@ -923,8 +937,11 @@ export class GroupConversation {
         if (this.hasBrain(this.addressee)) warmUpBrain();
         // The addressed session handles its own barge-in; silence everyone else.
         this.interruptAll(this.addressee);
-        // An expressive voice and a model writing elsewhere are outside the session, so they are cut off here.
-        if (this.voicing === this.addressee || this.thinking.has(this.addressee)) {
+        // An expressive voice and a model writing elsewhere are outside the session, so they are cut off here;
+        // a voice that is playing only once the transcript shows it was really the user (see handleUserTranscript).
+        if (this.voicing === this.addressee) {
+            this.bargeInPending = true;
+        } else if (this.thinking.has(this.addressee)) {
             this.stop(this.addressee);
             if (this.speaking === this.addressee) this.setSpeaking(null);
         }
@@ -935,6 +952,16 @@ export class GroupConversation {
     }
 
     private handleUserTranscript(heardBy: CharacterId, text: string) {
+        if (this.bargeInPending) {
+            this.bargeInPending = false;
+            if (this.voicing === heardBy) {
+                const saying = this.performance?.id === heardBy ? this.performance.pieces.map((piece) => piece.text).join(" ") : "";
+                // The character's own words, heard back: not the user, nothing to answer.
+                if (isEcho(text, saying)) return;
+                this.stop(heardBy);
+                if (this.speaking === heardBy) this.setSpeaking(null);
+            }
+        }
         // A patient's name in a consultation does not call another patient.
         const target = (this.patients ? null : addressedCharacter(text)) ?? heardBy;
         this.recordUserLine(text, target, heardBy);
