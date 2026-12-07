@@ -289,14 +289,16 @@ ${settings}`.trim();
 
 /** One-off instructions when the user lets a raised hand speak. */
 /** Watching a video together: the character says something about the moment the video is at. */
-export function videoCommentInstructions(character: Character, settings: string, about: string, brain = Boolean(character.brainModel)) {
+export function videoCommentInstructions(character: Character, settings: string, about: string, said: string[] = [], brain = Boolean(character.brainModel)) {
     return `${characterInstructions(character, settings, brain)}
 
 You are watching the video together with the user, like friends on a sofa; you know only what has played so far.
 Something just made you want to say something: ${about}
 Say it the way a friend would in the middle of a video: one or two short spontaneous sentences, in the language you
 speak with the user (quote words from the video as they are). No summary of the video, no question to the user every
-time, no announcing that you are commenting. The video keeps playing while you talk.`;
+time, no announcing that you are commenting. The video keeps playing while you talk.${said.length ? `
+Said lately (by you and the others): never repeat one of these or its joke; say something new about what is happening now.
+${said.join("\n")}` : ""}`;
 }
 
 export function interjectionInstructions(character: Character, settings: string, teaser: string, brain = Boolean(character.brainModel)) {

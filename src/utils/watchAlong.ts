@@ -19,7 +19,7 @@ export type SubtitleLine = {
     translation?: string;
 };
 
-export type Commentary = "off" | "sometimes" | "often";
+export type Commentary = "off" | "sometimes" | "often" | "very_often";
 
 export type WatchAlongOptions = {
     /** The video's language as an ISO code, or "" to detect it. */
@@ -29,6 +29,8 @@ export type WatchAlongOptions = {
     /** Whether pronunciation or translation are wanted (otherwise lines are not glossed). */
     gloss: () => boolean;
     commentary: () => Commentary;
+    /** What the friends said lately (so a comment is not a repeat). */
+    recentTalk: () => string[];
     /** Where the video is now and whether it plays. */
     playback: () => { seconds: number; playing: boolean } | null;
     /** The player's place on the page, to cut the video out of the shared tab's picture. */
@@ -44,9 +46,16 @@ export type WatchAlongOptions = {
 };
 
 const MAX_LINES = 80;
-/** Least time between two comments, and between two questions to the deciding model. */
-const COMMENT_GAP: Record<Commentary, number> = { off: Infinity, sometimes: 70, often: 30 };
-const ASK_GAP = 12;
+/**
+ * How chatty the friends are: the least time between two comments, between two questions to the deciding model,
+ * and how many new lines of the video make a moment worth asking about (or a scene change; without either, a quiet
+ * stretch is still looked at after `quiet` seconds, for what is on screen).
+ */
+const PACE: Record<Exclude<Commentary, "off">, { gap: number; ask: number; lines: number; quiet: number }> = {
+    sometimes: { gap: 60, ask: 15, lines: 2, quiet: 60 },
+    often: { gap: 20, ask: 9, lines: 1, quiet: 25 },
+    very_often: { gap: 8, ask: 6, lines: 1, quiet: 12 },
+};
 
 export function formatClock(seconds: number) {
     const total = Math.max(0, Math.floor(seconds));
@@ -167,8 +176,9 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         const now = performance.now() / 1000;
         const playback = options.playback();
         if (asking || commentary === "off" || !playback?.playing) return;
-        if (now - lastComment < COMMENT_GAP[commentary] || now - lastAsk < ASK_GAP) return;
-        if (heardSinceAsk < 2 && !sceneChanged) return;
+        const pace = PACE[commentary];
+        if (now - lastComment < pace.gap || now - lastAsk < pace.ask) return;
+        if (heardSinceAsk < pace.lines && !sceneChanged && now - lastAsk < pace.quiet) return;
         asking = true;
         lastAsk = now;
         heardSinceAsk = 0;
@@ -183,6 +193,8 @@ export async function startWatchAlong(options: WatchAlongOptions) {
                 heard: lines.filter((line) => line.final).slice(-20).map((line) => `[${formatClock(line.at)}] ${line.text}`),
                 frame: still,
                 sinceLast: Number.isFinite(lastComment) ? now - lastComment : undefined,
+                pace: commentary,
+                said: options.recentTalk(),
                 learning: options.learning(),
             }, signal);
             if (moment.comment && moment.who && moment.about && !signal.aborted && options.playback()?.playing) {
@@ -287,8 +299,8 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     // The browser's own "Stop sharing" button.
     audioTrack.addEventListener("ended", () => stop(null));
     stream.getVideoTracks()[0]?.addEventListener("ended", () => stop(null));
-    // Scenes without words can be worth a comment too.
-    commentTimer = window.setInterval(() => { if (sceneChanged) void maybeComment(); }, 5000);
+    // Scenes without words, and quiet stretches, can be worth a comment too (maybeComment decides).
+    commentTimer = window.setInterval(() => void maybeComment(), 3000);
 
     try {
         const offer = await pc.createOffer();

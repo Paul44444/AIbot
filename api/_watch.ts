@@ -41,9 +41,11 @@ what the video said lately (with timestamps; the newest last), maybe a small pic
 long ago a friend last said something about the video.
 Decide whether one friend would naturally say something right now: a funny, surprising, impressive, sad or
 questionable moment, a punchline, a new scene or topic, something a friend would know or have an opinion about, or a
-word or phrase worth pointing out to a language learner. Most moments pass in silence: friends who talk all the time
-are annoying, and nobody talks just to fill silence or to sum up. Pick the friend whose personality fits the moment best
-(the one the user talks with, unless another fits clearly better), and say in one short line what they react to and how
+word or phrase worth pointing out to a language learner. How often to speak depends on what the user chose (below).
+Nobody sums up, and nobody repeats a point or joke that was already made: something new on screen or in what was said,
+or silence. Pick the friend whose personality fits the moment best
+(the one the user talks with, unless another fits clearly better; when comments come often, let the others have their turn
+too, as a group of friends would), and say in one short line what they react to and how
 (e.g. "laughs about the guy dropping the duck", "explains what 排队 means and why queuing is a sign of a good place").`;
 
 const MOMENT_SCHEMA = {
@@ -112,6 +114,15 @@ type MomentBody = {
     frame?: unknown;
     sinceLast?: unknown;
     learning?: unknown;
+    pace?: unknown;
+    said?: unknown;
+};
+
+/** How often the user wants the friends to comment. */
+const PACES: Record<string, string> = {
+    sometimes: "The user wants comments only sometimes: only clearly notable moments.",
+    often: "The user wants comments often: any moment that is a bit funny, interesting, surprising or new is enough (about every half minute).",
+    very_often: "The user wants comments very often, like chatty friends who talk through the whole video: say yes to almost anything with something to say about it, new on screen or just said (every 10-20 seconds is fine); stay silent only when there is truly nothing new.",
 };
 
 export async function watchMoment(body: MomentBody, res: VercelResponse) {
@@ -120,8 +131,11 @@ export async function watchMoment(body: MomentBody, res: VercelResponse) {
             .map((friend) => ({ id: clip(friend.id, 20), name: clip(friend.name, 30), summary: clip(friend.summary, 200) }))
         : [];
     const heard = Array.isArray(body.heard) ? body.heard.slice(-30).map((line) => clip(line, 400)).filter(Boolean) : [];
-    if (!friends.length || !heard.length) return res.status(200).json({ comment: false });
     const frame = typeof body.frame === "string" && body.frame.startsWith("data:image/") && body.frame.length < 400_000 ? body.frame : "";
+    // Without words (music, pictures only), what is on screen is enough.
+    if (!friends.length || (!heard.length && !frame)) return res.status(200).json({ comment: false });
+    const said = Array.isArray(body.said) ? body.said.slice(-8).map((line) => clip(line, 300)).filter(Boolean) : [];
+    const pace = PACES[clip(body.pace, 20)] ?? PACES.sometimes;
     const sinceLast = Number(body.sinceLast);
     const text = [
         `Friends:\n${friends.map((friend) => `- ${friend.id}: ${friend.name}, ${friend.summary}`).join("\n")}`,
@@ -129,7 +143,9 @@ export async function watchMoment(body: MomentBody, res: VercelResponse) {
         `Video: ${clip(body.video, 300)}`,
         body.learning ? `The user watches this to learn the video's language.` : "",
         `A friend last said something about the video ${Number.isFinite(sinceLast) ? `${Math.round(sinceLast)} seconds ago` : "not yet"}.`,
-        `Heard lately:\n${heard.join("\n")}`,
+        pace,
+        said.length ? `The friends said lately (never pick the same point or joke again; only something new, or silence):\n${said.join("\n")}` : "",
+        heard.length ? `Heard lately:\n${heard.join("\n")}` : "Nothing was said lately (music or pictures only).",
     ].filter(Boolean).join("\n\n");
     try {
         const result = await ask(MOMENT_PROMPT, [{

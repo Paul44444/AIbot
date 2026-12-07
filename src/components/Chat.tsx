@@ -2682,6 +2682,7 @@ ${topicGuidance}
                         onVideoChange={setVideo}
                         onPlayingChange={setVideoPlaying}
                         onWatchingChange={setWatchMode}
+                        recentTalk={() => groupRef.current?.recentCharacterLines() ?? []}
                     />
                 </Suspense>
             )}

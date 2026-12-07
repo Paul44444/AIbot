@@ -741,6 +741,11 @@ export class GroupConversation {
         session.dc.send(JSON.stringify({ type: "response.create", response: { output_modalities: this.outputs(target) } }));
     }
 
+    /** What the friends said lately (the last few of their lines), e.g. so a comment on the video is no repeat. */
+    recentCharacterLines(count = 8) {
+        return this.lines.filter((line) => !line.speaker.startsWith("User")).slice(-count).map((line) => `${line.speaker}: ${line.text.slice(0, 300)}`);
+    }
+
     /** Watching along: a line the video just said; everyone hears it, as they would on the sofa. */
     noteVideoHeard(line: string) {
         if (!this.videoContext || this.patients) return;
@@ -754,7 +759,7 @@ export class GroupConversation {
         // Not over someone else (or while the user is being answered).
         if (this.speaking || this.voicing || this.thinking.size || this.sketching || this.patients) return;
         this.videoCommenter = id;
-        const instructions = videoCommentInstructions(CHARACTER_BY_ID[id], this.settingsWithMemory(), about, this.hasBrain(id));
+        const instructions = videoCommentInstructions(CHARACTER_BY_ID[id], this.settingsWithMemory(), about, this.recentCharacterLines(6), this.hasBrain(id));
         if (this.hasBrain(id)) {
             this.videoFrame = frame;
             void this.think(id, { instructions, quick: true });

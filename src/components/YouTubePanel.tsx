@@ -99,6 +99,7 @@ export default function YouTubePanel({
     onHeard,
     onMoment,
     onWatchingChange,
+    recentTalk,
 }: {
     ref?: Ref<YouTubeHandle>;
     request: YouTubeRequest | null;
@@ -115,6 +116,8 @@ export default function YouTubePanel({
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
     /** Watching along: "tab" hears the video by itself (the microphone stays free for talking), "microphone" through it. */
     onWatchingChange: (mode: "tab" | "microphone" | null) => void;
+    /** What the friends said lately (watching along: so comments don't repeat). */
+    recentTalk: () => string[];
 }) {
     const [query, setQuery] = useState("");
     const [tab, setTab] = useState<Tab | null>(request?.feed ?? "trending");
@@ -297,6 +300,7 @@ export default function YouTubePanel({
                             speaking={duck}
                             onHeard={onHeard}
                             onMoment={onMoment}
+                            recentTalk={recentTalk}
                             onSession={(session) => {
                                 still.current = session?.still ?? null;
                                 callbacks.current.onWatchingChange(session ? session.viaMicrophone ? "microphone" : "tab" : null);

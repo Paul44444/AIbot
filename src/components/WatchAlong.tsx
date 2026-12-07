@@ -68,6 +68,7 @@ export default function WatchAlong({
     onHeard,
     onMoment,
     onSession,
+    recentTalk,
 }: {
     videoTitle: string;
     /** Where the subtitles go: over the bottom of the video, like real subtitles. */
@@ -80,6 +81,8 @@ export default function WatchAlong({
     onHeard: (line: string) => void;
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
     /** Watching along started (with the tab's own sound, or through the microphone) or ended. */
+    /** What the friends said lately. */
+    recentTalk: () => string[];
     onSession: (session: { viaMicrophone: boolean; still: () => string | null } | null) => void;
 }) {
     const [settings, setSettings] = useState(loadSettings);
@@ -88,8 +91,8 @@ export default function WatchAlong({
     const [error, setError] = useState<string | null>(null);
     const [lines, setLines] = useState<SubtitleLine[]>([]);
     // The session reads the newest values through this.
-    const live = useRef({ settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment });
-    live.current = { settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment };
+    const live = useRef({ settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment, recentTalk });
+    live.current = { settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment, recentTalk };
 
     const change = (patch: Partial<Settings>) => {
         const next = { ...settings, ...patch };
@@ -106,6 +109,7 @@ export default function WatchAlong({
                 target: settings.target,
                 gloss: () => live.current.settings.romanization || live.current.settings.translation,
                 commentary: () => live.current.settings.commentary,
+                recentTalk: () => live.current.recentTalk(),
                 playback: () => live.current.playback(),
                 playerRect: () => live.current.playerRect(),
                 video: () => live.current.videoTitle,
@@ -183,6 +187,7 @@ export default function WatchAlong({
                         <option value="off">Off</option>
                         <option value="sometimes">Sometimes</option>
                         <option value="often">Often</option>
+                        <option value="very_often">Very often</option>
                     </select>
                 </label>
             </div>
