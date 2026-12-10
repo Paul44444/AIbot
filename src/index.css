@@ -2741,20 +2741,21 @@ button:focus-visible {
     border-left: 1px solid var(--cal-line);
 }
 .calScroll { flex: 1; display: flex; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; position: relative; }
-.calHours { position: relative; flex: 0 0 56px; height: calc(24 * 48px); }
+.calHours { position: relative; flex: 0 0 56px; height: calc(24 * var(--hour, 48px)); }
+.calHours span[data-minor] { font-size: 10px; opacity: 0.6; }
 .calHours span { position: absolute; right: 8px; transform: translateY(-50%); color: var(--cal-muted); font-size: 11px; }
 .calColumns {
     flex: 1;
     display: grid;
     grid-template-columns: repeat(var(--days), minmax(0, 1fr));
-    height: calc(24 * 48px);
+    height: calc(24 * var(--hour, 48px));
     /* Hours, half hours, and stronger lines every 3 hours and every 6 hours (6:00, 12:00, 18:00). */
     background-image:
         linear-gradient(rgba(255, 255, 255, 0.3) 3px, transparent 3px),
         linear-gradient(rgba(255, 255, 255, 0.2) 2px, transparent 2px),
         linear-gradient(var(--cal-line) 1px, transparent 1px),
         linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-    background-size: 100% 288px, 100% 144px, 100% 48px, 100% 24px;
+    background-size: 100% calc(6 * var(--hour, 48px)), 100% calc(3 * var(--hour, 48px)), 100% var(--hour, 48px), 100% calc(var(--hour, 48px) / 2);
     background-position: 0 -1px, 0 -0.5px, 0 0, 0 0;
     touch-action: none;
     user-select: none;

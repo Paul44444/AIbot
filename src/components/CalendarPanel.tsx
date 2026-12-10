@@ -16,9 +16,14 @@ type View = "day" | "week" | "month";
 const LOCALE = navigator.language || "en-GB";
 const GERMAN = LOCALE.toLowerCase().startsWith("de");
 const WEEK_START = /^en-(US|CA)$|^ja|^pt-BR$/i.test(LOCALE) ? 0 : 1;
-const HOUR = 48;
-const SNAP = 15;
 const VIEW_KEY = "calendarView";
+const ZOOM_KEY = "calendarZoom";
+/** Height of an hour in the day and week views, in pixels; changed by zooming. */
+const HOUR_DEFAULT = 48;
+const HOUR_MIN = 18;
+const HOUR_MAX = 360;
+/** Finer steps when zoomed in, so a 5-minute entry can be dragged. */
+const snapFor = (hour: number) => hour >= 150 ? 5 : hour >= 80 ? 10 : 15;
 
 const TEXT = GERMAN ? {
     calendar: "Kalender", today: "Heute", day: "Tag", week: "Woche", month: "Monat", newEvent: "Neuer Termin",
@@ -27,6 +32,8 @@ const TEXT = GERMAN ? {
     cancel: "Abbrechen", save: "Speichern", more: (count: number) => `+${count} weitere`, upcoming: "Demnächst",
     nothingUpcoming: "Keine Termine in den nächsten 7 Tagen.", close: "Kalender schließen", untitled: "Ohne Titel",
     previous: "Zurück", next: "Weiter", allDayRow: "ganztägig", series: "Änderungen gelten für die ganze Serie.",
+    follows: (title: string) => `Schließt an „${title}“ an und endet jetzt.`,
+    zoomHint: "Zoomen: Mausrad gedrückt halten und scrollen (oder Strg + Mausrad, am Trackpad zwei Finger spreizen)",
     repeats: { none: "Nie", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" } as Record<Repeat, string>,
     calendars: { personal: "Privat", work: "Arbeit", family: "Familie", important: "Wichtig", other: "Sonstiges" } as Record<CalendarId, string>,
 } : {
@@ -36,6 +43,8 @@ const TEXT = GERMAN ? {
     cancel: "Cancel", save: "Save", more: (count: number) => `+${count} more`, upcoming: "Upcoming",
     nothingUpcoming: "Nothing in the next 7 days.", close: "Close calendar", untitled: "Untitled",
     previous: "Previous", next: "Next", allDayRow: "all-day", series: "Changes apply to the whole series.",
+    follows: (title: string) => `Follows on from “${title}” and ends now.`,
+    zoomHint: "Zoom: hold the mouse wheel down and scroll (or Ctrl + wheel, or pinch on a trackpad)",
     repeats: { none: "Never", daily: "Every day", weekly: "Every week", monthly: "Every month", yearly: "Every year" } as Record<Repeat, string>,
     calendars: { personal: "Personal", work: "Work", family: "Family", important: "Important", other: "Other" } as Record<CalendarId, string>,
 };
@@ -128,6 +137,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
     const [draft, setDraft] = useState<CalendarEvent | null>(null);
     const [now, setNow] = useState(() => new Date());
     const panelRef = useRef<HTMLDivElement>(null);
+    const openNewRef = useRef<() => void>(() => {});
 
     useEffect(() => {
         const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -157,6 +167,10 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                 if (event.key === "ArrowLeft") setCursor((value) => step(view, value, -1));
                 if (event.key === "ArrowRight") setCursor((value) => step(view, value, 1));
                 if (event.key === "t" || event.key === "T") setCursor(startOfDay(new Date()));
+                if (event.key === "n" || event.key === "N") {
+                    event.preventDefault();
+                    openNewRef.current();
+                }
             }
         };
         panel.addEventListener("keydown", keydown);
@@ -176,7 +190,30 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
         ? monthTitle.format(cursor)
         : view === "day" ? dayTitle.format(cursor) : rangeTitle.formatRange(days[0], days[6]);
 
+    /** The latest timed appointment today that is over by now: a new entry starts where it ended. */
+    const lastToday = () => {
+        const current = new Date();
+        current.setSeconds(0, 0);
+        const ended = occurrences(startOfDay(current), current, events)
+            .filter((occurrence) => !occurrence.event.allDay && occurrence.end <= current && current.getTime() - occurrence.end.getTime() >= 60_000);
+        return ended.sort((a, b) => a.end.getTime() - b.end.getTime()).at(-1);
+    };
+
+    const [follows, setFollows] = useState<string | null>(null);
+
     const openNew = (start?: Date, end?: Date, allDay = false) => {
+        setFollows(null);
+        // Like a diary: from the end of the last entry until now.
+        if (!start && visibleDays(view, cursor).some((day) => sameDay(day, new Date()))) {
+            const last = lastToday();
+            if (last) {
+                const current = new Date();
+                current.setSeconds(0, 0);
+                setDraft(blankEvent(last.end, current));
+                setFollows(last.event.title || TEXT.untitled);
+                return;
+            }
+        }
         const from = start ?? (() => {
             const base = startOfDay(cursor);
             const hour = sameDay(base, new Date()) ? Math.min(23, new Date().getHours() + 1) : 9;
@@ -184,6 +221,8 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
         })();
         setDraft(blankEvent(from, end ?? new Date(from.getTime() + 3_600_000), allDay));
     };
+
+    openNewRef.current = () => openNew();
 
     return (
         <div className="calendarPanel" ref={panelRef} tabIndex={-1} role="dialog" aria-label={TEXT.calendar}>
@@ -261,6 +300,8 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                     key={draft.id}
                     initial={draft}
                     isNew={!events.some((event) => event.id === draft.id)}
+                    follows={follows}
+                    previous={events}
                     onCancel={() => setDraft(null)}
                     onSave={(event) => {
                         saveEvent(event);
@@ -432,6 +473,14 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     const columnsRef = useRef<HTMLDivElement>(null);
     const [drag, setDrag] = useState<Drag | null>(null);
     const first = days[0];
+    const [HOUR, setHour] = useState(() => {
+        const saved = Number(localStorage.getItem(ZOOM_KEY));
+        return saved >= HOUR_MIN && saved <= HOUR_MAX ? saved : HOUR_DEFAULT;
+    });
+    const SNAP = snapFor(HOUR);
+    const hourRef = useRef(HOUR);
+    /** The time under the pointer while zooming, kept where it is. */
+    const zoomAnchor = useRef<{ minute: number; offset: number } | null>(null);
 
     // Start at the working day, or just before now.
     useLayoutEffect(() => {
@@ -440,6 +489,67 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
         const hour = days.some((day) => sameDay(day, new Date())) ? Math.max(0, new Date().getHours() - 1.5) : 7;
         scroller.scrollTop = Math.min(hour, 24 - scroller.clientHeight / HOUR) * HOUR;
     }, []);
+
+    useLayoutEffect(() => {
+        hourRef.current = HOUR;
+        const anchor = zoomAnchor.current;
+        const scroller = scrollRef.current;
+        if (anchor && scroller) scroller.scrollTop = anchor.minute / 60 * HOUR - anchor.offset;
+        zoomAnchor.current = null;
+        const timer = window.setTimeout(() => {
+            try {
+                localStorage.setItem(ZOOM_KEY, String(Math.round(HOUR)));
+            } catch {
+                // Only a convenience.
+            }
+        }, 300);
+        return () => window.clearTimeout(timer);
+    }, [HOUR]);
+
+    // Zoom the time scale: wheel with the wheel button held down, Ctrl + wheel, or a pinch on a trackpad.
+    useEffect(() => {
+        const scroller = scrollRef.current;
+        if (!scroller) return;
+        let middleHeld = false;
+        const down = (event: MouseEvent) => {
+            if (event.button !== 1) return;
+            middleHeld = true;
+            event.preventDefault(); // No auto-scroll or paste.
+        };
+        const up = (event: MouseEvent) => {
+            if (event.button === 1) middleHeld = false;
+        };
+        const wheel = (event: WheelEvent) => {
+            if (!event.ctrlKey && !middleHeld && !(event.buttons & 4)) return;
+            event.preventDefault();
+            const delta = event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 400 : 1);
+            const current = hourRef.current;
+            const next = Math.min(HOUR_MAX, Math.max(HOUR_MIN, current * Math.exp(-delta * 0.0025)));
+            if (next === current) return;
+            const rect = scroller.getBoundingClientRect();
+            const offset = event.clientY - rect.top;
+            zoomAnchor.current = { minute: (scroller.scrollTop + offset) / current * 60, offset };
+            hourRef.current = next;
+            setHour(next);
+        };
+        const auxclick = (event: MouseEvent) => {
+            if (event.button === 1) event.preventDefault();
+        };
+        scroller.addEventListener("mousedown", down);
+        scroller.addEventListener("auxclick", auxclick);
+        window.addEventListener("mouseup", up);
+        const blur = () => { middleHeld = false; };
+        window.addEventListener("blur", blur);
+        scroller.addEventListener("wheel", wheel, { passive: false });
+        return () => {
+            scroller.removeEventListener("mousedown", down);
+            scroller.removeEventListener("auxclick", auxclick);
+            window.removeEventListener("mouseup", up);
+            window.removeEventListener("blur", blur);
+            scroller.removeEventListener("wheel", wheel);
+        };
+    }, []);
+    const labelStep = HOUR >= 200 ? 15 : HOUR >= 100 ? 30 : HOUR >= 30 ? 60 : 120;
 
     /** Minutes since the first shown day at the pointer, snapped. */
     const pointerAt = (event: { clientX: number; clientY: number }, round = Math.round) => {
@@ -525,7 +635,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     const allDay = shown.filter(spansDays);
 
     return (
-        <div className="calGrid" style={{ "--days": days.length } as React.CSSProperties}>
+        <div className="calGrid" style={{ "--days": days.length, "--hour": `${HOUR}px` } as React.CSSProperties}>
             <div className="calGridHead">
                 <div className="calGutter" />
                 {days.map((day) => (
@@ -556,9 +666,11 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                 })}
             </div>
             <div className="calScroll" ref={scrollRef}>
-                <div className="calHours">
-                    {Array.from({ length: 24 }, (_, hour) => (
-                        <span key={hour} style={{ top: hour * HOUR }}>{hour ? timeFormat.format(new Date(2000, 0, 1, hour)) : ""}</span>
+                <div className="calHours" title={TEXT.zoomHint}>
+                    {Array.from({ length: 24 * 60 / labelStep }, (_, index) => index * labelStep).map((minute) => (
+                        <span key={minute} style={{ top: minute / 60 * HOUR }} data-minor={minute % 60 ? "true" : undefined}>
+                            {minute ? timeFormat.format(new Date(2000, 0, 1, 0, minute)) : ""}
+                        </span>
                     ))}
                 </div>
                 <div
@@ -631,14 +743,31 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     );
 }
 
-function EventEditor({ initial, isNew, onCancel, onSave, onDelete }: {
+function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDelete }: {
     initial: CalendarEvent;
     isNew: boolean;
+    follows: string | null;
+    previous: CalendarEvent[];
     onCancel: () => void;
     onSave: (event: CalendarEvent) => void;
     onDelete: () => void;
 }) {
     const [event, setEvent] = useState(initial);
+    // Earlier titles to pick from, most recent first; picking one brings its calendar and place along.
+    const known = useMemo(() => {
+        const byTitle = new Map<string, CalendarEvent>();
+        for (const candidate of [...previous].sort((a, b) => b.start.localeCompare(a.start))) {
+            const key = candidate.title.trim();
+            if (key && !byTitle.has(key.toLowerCase())) byTitle.set(key.toLowerCase(), candidate);
+        }
+        return byTitle;
+    }, [previous]);
+    const changeTitle = (title: string) => {
+        const match = isNew ? known.get(title.trim().toLowerCase()) : undefined;
+        setEvent(match
+            ? { ...event, title, calendar: match.calendar, location: event.location || match.location }
+            : { ...event, title });
+    };
     const [startDate, startTime = "09:00"] = event.start.split("T");
     const [endDate, endTime = "10:00"] = event.end.split("T");
 
@@ -695,8 +824,13 @@ function EventEditor({ initial, isNew, onCancel, onSave, onDelete }: {
                     autoFocus
                     placeholder={TEXT.title}
                     value={event.title}
-                    onChange={(change) => setEvent({ ...event, title: change.target.value })}
+                    list="calTitles"
+                    onChange={(change) => changeTitle(change.target.value)}
                 />
+                <datalist id="calTitles">
+                    {[...known.values()].slice(0, 60).map((candidate) => <option key={candidate.id} value={candidate.title.trim()} />)}
+                </datalist>
+                {follows && isNew && <p className="calEditorHint">{TEXT.follows(follows)}</p>}
                 <label className="calToggle">
                     <input type="checkbox" checked={event.allDay} onChange={(change) => toggleAllDay(change.target.checked)} />
                     {TEXT.allDay}
