@@ -2786,6 +2786,17 @@ button:focus-visible {
 .calEventLocation { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calResize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
 .calGhost { --event-color: var(--cal-accent); z-index: 3; opacity: 0.85; pointer-events: none; }
+.calHoverGhost {
+    --event-color: var(--cal-accent);
+    z-index: 2;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--cal-accent) 14%, transparent) !important;
+    border: 1.5px dashed color-mix(in srgb, var(--cal-accent) 75%, transparent) !important;
+    box-shadow: none !important;
+    animation: calHoverIn 120ms ease-out;
+}
+.calHoverGhost small { opacity: 0.9; }
+@keyframes calHoverIn { from { opacity: 0; } }
 .calNow { position: absolute; left: -1px; right: 0; z-index: 4; height: 2px; background: var(--cal-accent); pointer-events: none; }
 .calNow::before {
     content: "";

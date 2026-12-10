@@ -33,6 +33,7 @@ const TEXT = GERMAN ? {
     nothingUpcoming: "Keine Termine in den nächsten 7 Tagen.", close: "Kalender schließen", untitled: "Ohne Titel",
     previous: "Zurück", next: "Weiter", allDayRow: "ganztägig", series: "Änderungen gelten für die ganze Serie.",
     follows: (title: string, now: boolean) => `Schließt an „${title}“ an${now ? " und endet jetzt" : ""}.`,
+    after: (title: string) => `nach „${title}“`,
     zoomHint: "Zoomen: Mausrad gedrückt halten und scrollen (oder Strg + Mausrad, am Trackpad zwei Finger spreizen)",
     repeats: { none: "Nie", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" } as Record<Repeat, string>,
     calendars: { personal: "Privat", work: "Arbeit", family: "Familie", important: "Wichtig", other: "Sonstiges" } as Record<CalendarId, string>,
@@ -44,6 +45,7 @@ const TEXT = GERMAN ? {
     nothingUpcoming: "Nothing in the next 7 days.", close: "Close calendar", untitled: "Untitled",
     previous: "Previous", next: "Next", allDayRow: "all-day", series: "Changes apply to the whole series.",
     follows: (title: string, now: boolean) => `Follows on from “${title}”${now ? " and ends now" : ""}.`,
+    after: (title: string) => `after “${title}”`,
     zoomHint: "Zoom: hold the mouse wheel down and scroll (or Ctrl + wheel, or pinch on a trackpad)",
     repeats: { none: "Never", daily: "Every day", weekly: "Every week", monthly: "Every month", yearly: "Every year" } as Record<Repeat, string>,
     calendars: { personal: "Personal", work: "Work", family: "Family", important: "Important", other: "Other" } as Record<CalendarId, string>,
@@ -118,7 +120,7 @@ function layoutDay(items: { occurrence: Occurrence; top: number; bottom: number 
 }
 
 type Drag =
-    | { kind: "create"; day: number; anchor: number; current: number }
+    | { kind: "create"; day: number; anchor: number; current: number; y: number }
     | { kind: "move"; occurrence: Occurrence; offset: number; startAt: number; at: number }
     | { kind: "resize"; occurrence: Occurrence; offset: number; startAt: number; endAt: number; at: number };
 
@@ -579,6 +581,24 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
         return { start: before.end, end, after: before.event.title || TEXT.untitled };
     };
 
+    /** What a click at `at` (minutes since the first shown day) would create. */
+    const proposalAt = (at: number): { day: number; start: Date; end: Date; after?: string } => {
+        const day = Math.floor(at / 1440);
+        const gap = gapAt(dateAt(at));
+        if (gap) return { day, ...gap };
+        const start = Math.min(Math.floor(at / 30) * 30, day * 1440 + 1440 - 30);
+        return { day, start: dateAt(start), end: dateAt(start + 60) };
+    };
+
+    // A dashed preview of what a click would create, following the pointer.
+    const [hover, setHover] = useState<{ day: number; start: Date; end: Date; after?: string } | null>(null);
+    const showHover = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.pointerType === "touch" || (event.target as HTMLElement).closest("[data-key]")) return setHover(null);
+        const next = proposalAt(pointerAt(event, Math.floor));
+        setHover((current) => current && current.day === next.day && current.start.getTime() === next.start.getTime()
+            && current.end.getTime() === next.end.getTime() ? current : next);
+    };
+
     const pointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return;
         const target = (event.target as HTMLElement).closest<HTMLElement>("[data-key]");
@@ -595,7 +615,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
             }
         } else {
             const anchor = pointerAt(event, Math.floor);
-            setDrag({ kind: "create", day: Math.floor(anchor / 1440), anchor, current: anchor });
+            setDrag({ kind: "create", day: Math.floor(anchor / 1440), anchor, current: anchor, y: event.clientY });
         }
     };
 
@@ -612,9 +632,11 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
 
     const pointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (drag) setDrag(advance(drag, pointerAt(event)));
+        else showHover(event);
     };
 
     const pointerUp = (pointer: ReactPointerEvent<HTMLDivElement>) => {
+        setHover(null);
         if (!drag) return;
         setDrag(null);
         // From the release itself: the last move may not have rendered yet.
@@ -623,11 +645,9 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
             const from = Math.min(ended.anchor, ended.current);
             const to = Math.max(ended.anchor, ended.current);
             // A click makes an hour from the half hour clicked, or fills the gap after an entry.
-            if (to - from < SNAP) {
-                const gap = gapAt(dateAt(ended.anchor));
-                if (gap) return onCreate(gap.start, gap.end, false, gap.after);
-                const start = Math.floor(ended.anchor / 30) * 30;
-                onCreate(dateAt(start), dateAt(start + 60));
+            if (to - from < SNAP || Math.abs(pointer.clientY - ended.y) < 6) {
+                const proposal = proposalAt(ended.anchor);
+                onCreate(proposal.start, proposal.end, false, proposal.after);
             } else {
                 onCreate(dateAt(from), dateAt(to));
             }
@@ -701,6 +721,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                     onPointerMove={pointerMove}
                     onPointerUp={pointerUp}
                     onPointerCancel={() => setDrag(null)}
+                    onPointerLeave={() => setHover(null)}
                     data-dragging={drag?.kind ?? undefined}
                 >
                     {days.map((day, index) => {
@@ -753,6 +774,19 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                                         <small>{timeFormat.format(dateAt(Math.min(drag.anchor, drag.current)))} – {timeFormat.format(dateAt(Math.max(drag.anchor, drag.current)))}</small>
                                     </div>
                                 )}
+                                {!drag && hover?.day === index && (() => {
+                                    const top = Math.max(0, minutesBetween(day, hover.start));
+                                    const bottom = Math.min(1440, minutesBetween(day, hover.end));
+                                    return (
+                                        <div
+                                            className="calEvent calHoverGhost"
+                                            data-short={bottom - top < 45}
+                                            style={{ top: top / 60 * HOUR, height: Math.max(19, (bottom - top) / 60 * HOUR - 2), left: 1, width: "calc(100% - 3px)" }}
+                                        >
+                                            <small>{timeFormat.format(hover.start)} – {timeFormat.format(hover.end)}{hover.after ? ` · ${TEXT.after(hover.after)}` : ""}</small>
+                                        </div>
+                                    );
+                                })()}
                                 {sameDay(day, now) && (
                                     <div className="calNow" style={{ top: (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR }} />
                                 )}
