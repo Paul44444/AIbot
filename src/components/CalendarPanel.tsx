@@ -32,7 +32,7 @@ const TEXT = GERMAN ? {
     cancel: "Abbrechen", save: "Speichern", more: (count: number) => `+${count} weitere`, upcoming: "Demnächst",
     nothingUpcoming: "Keine Termine in den nächsten 7 Tagen.", close: "Kalender schließen", untitled: "Ohne Titel",
     previous: "Zurück", next: "Weiter", allDayRow: "ganztägig", series: "Änderungen gelten für die ganze Serie.",
-    follows: (title: string) => `Schließt an „${title}“ an und endet jetzt.`,
+    follows: (title: string, now: boolean) => `Schließt an „${title}“ an${now ? " und endet jetzt" : ""}.`,
     zoomHint: "Zoomen: Mausrad gedrückt halten und scrollen (oder Strg + Mausrad, am Trackpad zwei Finger spreizen)",
     repeats: { none: "Nie", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" } as Record<Repeat, string>,
     calendars: { personal: "Privat", work: "Arbeit", family: "Familie", important: "Wichtig", other: "Sonstiges" } as Record<CalendarId, string>,
@@ -43,7 +43,7 @@ const TEXT = GERMAN ? {
     cancel: "Cancel", save: "Save", more: (count: number) => `+${count} more`, upcoming: "Upcoming",
     nothingUpcoming: "Nothing in the next 7 days.", close: "Close calendar", untitled: "Untitled",
     previous: "Previous", next: "Next", allDayRow: "all-day", series: "Changes apply to the whole series.",
-    follows: (title: string) => `Follows on from “${title}” and ends now.`,
+    follows: (title: string, now: boolean) => `Follows on from “${title}”${now ? " and ends now" : ""}.`,
     zoomHint: "Zoom: hold the mouse wheel down and scroll (or Ctrl + wheel, or pinch on a trackpad)",
     repeats: { none: "Never", daily: "Every day", weekly: "Every week", monthly: "Every month", yearly: "Every year" } as Record<Repeat, string>,
     calendars: { personal: "Personal", work: "Work", family: "Family", important: "Important", other: "Other" } as Record<CalendarId, string>,
@@ -199,10 +199,10 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
         return ended.sort((a, b) => a.end.getTime() - b.end.getTime()).at(-1);
     };
 
-    const [follows, setFollows] = useState<string | null>(null);
+    const [follows, setFollows] = useState<{ title: string; now: boolean } | null>(null);
 
-    const openNew = (start?: Date, end?: Date, allDay = false) => {
-        setFollows(null);
+    const openNew = (start?: Date, end?: Date, allDay = false, after?: string) => {
+        setFollows(after ? { title: after, now: !!end && Math.abs(end.getTime() - Date.now()) < 120_000 } : null);
         // Like a diary: from the end of the last entry until now.
         if (!start && visibleDays(view, cursor).some((day) => sameDay(day, new Date()))) {
             const last = lastToday();
@@ -210,7 +210,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                 const current = new Date();
                 current.setSeconds(0, 0);
                 setDraft(blankEvent(last.end, current));
-                setFollows(last.event.title || TEXT.untitled);
+                setFollows({ title: last.event.title || TEXT.untitled, now: true });
                 return;
             }
         }
@@ -466,7 +466,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     now: Date;
     shown: Occurrence[];
     onOpenDay: (day: Date) => void;
-    onCreate: (start: Date, end: Date, allDay?: boolean) => void;
+    onCreate: (start: Date, end: Date, allDay?: boolean, after?: string) => void;
     onOpen: (occurrence: Occurrence) => void;
 }) {
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -560,6 +560,25 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     };
     const dateAt = (at: number) => new Date(first.getFullYear(), first.getMonth(), first.getDate(), 0, at);
 
+    /**
+     * A click shortly after an entry on the same day: the new one starts where that
+     * one ended and runs until now (today, before now), else for an hour, never into the next entry.
+     */
+    const gapAt = (clicked: Date) => {
+        const day = startOfDay(clicked);
+        const timed = shown.filter((occurrence) => !spansDays(occurrence) && occurrence.end > day && occurrence.start < addDays(day, 1));
+        const before = timed.filter((occurrence) => occurrence.end <= clicked).sort((a, b) => a.end.getTime() - b.end.getTime()).at(-1);
+        if (!before || clicked.getTime() - before.end.getTime() > 3 * 3_600_000) return null;
+        const next = timed.filter((occurrence) => occurrence.start >= clicked).sort((a, b) => a.start.getTime() - b.start.getTime())[0];
+        const current = new Date();
+        current.setSeconds(0, 0);
+        let end = sameDay(clicked, current) && clicked <= current ? current : new Date(before.end.getTime() + 3_600_000);
+        if (end < clicked) end = new Date(clicked.getTime() + 3_600_000);
+        if (next && next.start < end) end = next.start;
+        if (end.getTime() - before.end.getTime() < 60_000) return null;
+        return { start: before.end, end, after: before.event.title || TEXT.untitled };
+    };
+
     const pointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return;
         const target = (event.target as HTMLElement).closest<HTMLElement>("[data-key]");
@@ -603,8 +622,10 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
         if (ended.kind === "create") {
             const from = Math.min(ended.anchor, ended.current);
             const to = Math.max(ended.anchor, ended.current);
-            // A click makes an hour from the half hour clicked.
+            // A click makes an hour from the half hour clicked, or fills the gap after an entry.
             if (to - from < SNAP) {
+                const gap = gapAt(dateAt(ended.anchor));
+                if (gap) return onCreate(gap.start, gap.end, false, gap.after);
                 const start = Math.floor(ended.anchor / 30) * 30;
                 onCreate(dateAt(start), dateAt(start + 60));
             } else {
@@ -699,6 +720,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                                         <div
                                             key={occurrence.key}
                                             data-key={occurrence.key}
+                                            title={`${occurrence.event.title || TEXT.untitled} · ${timeRange(occurrence)}`}
                                             className="calEvent"
                                             data-short={short}
                                             data-dragged={drag && drag.kind !== "create" && drag.occurrence.key === occurrence.key}
@@ -746,7 +768,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
 function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDelete }: {
     initial: CalendarEvent;
     isNew: boolean;
-    follows: string | null;
+    follows: { title: string; now: boolean } | null;
     previous: CalendarEvent[];
     onCancel: () => void;
     onSave: (event: CalendarEvent) => void;
@@ -830,7 +852,7 @@ function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDe
                 <datalist id="calTitles">
                     {[...known.values()].slice(0, 60).map((candidate) => <option key={candidate.id} value={candidate.title.trim()} />)}
                 </datalist>
-                {follows && isNew && <p className="calEditorHint">{TEXT.follows(follows)}</p>}
+                {follows && isNew && <p className="calEditorHint">{TEXT.follows(follows.title, follows.now)}</p>}
                 <label className="calToggle">
                     <input type="checkbox" checked={event.allDay} onChange={(change) => toggleAllDay(change.target.checked)} />
                     {TEXT.allDay}
