@@ -30,7 +30,7 @@ const snapFor = (hour: number) => hour >= 150 ? 5 : hour >= 80 ? 10 : 15;
 const TEXT = GERMAN ? {
     calendar: "Kalender", today: "Heute", day: "Tag", week: "Woche", month: "Monat", newEvent: "Neuer Termin",
     editEvent: "Termin bearbeiten", title: "Titel", allDay: "Ganztägig", starts: "Beginn", ends: "Ende",
-    repeat: "Wiederholen", calendarLabel: "Kalender", location: "Ort", notes: "Notizen", delete: "Löschen",
+    repeat: "Wiederholen", calendarLabel: "Kalender", location: "Ort", notes: "Beschreibung (steht im Block unter dem Titel)", delete: "Löschen",
     cancel: "Abbrechen", save: "Speichern", more: (count: number) => `+${count} weitere`, upcoming: "Demnächst",
     nothingUpcoming: "Keine Termine in den nächsten 7 Tagen.", close: "Kalender schließen", untitled: "Ohne Titel",
     previous: "Zurück", next: "Weiter", allDayRow: "ganztägig", series: "Änderungen gelten für die ganze Serie.",
@@ -42,7 +42,7 @@ const TEXT = GERMAN ? {
 } : {
     calendar: "Calendar", today: "Today", day: "Day", week: "Week", month: "Month", newEvent: "New event",
     editEvent: "Edit event", title: "Title", allDay: "All day", starts: "Starts", ends: "Ends",
-    repeat: "Repeat", calendarLabel: "Calendar", location: "Location", notes: "Notes", delete: "Delete",
+    repeat: "Repeat", calendarLabel: "Calendar", location: "Location", notes: "Description (shown in the block under the title)", delete: "Delete",
     cancel: "Cancel", save: "Save", more: (count: number) => `+${count} more`, upcoming: "Upcoming",
     nothingUpcoming: "Nothing in the next 7 days.", close: "Close calendar", untitled: "Untitled",
     previous: "Previous", next: "Next", allDayRow: "all-day", series: "Changes apply to the whole series.",
@@ -163,6 +163,8 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
         if (!panel) return;
         const keydown = (event: KeyboardEvent) => {
             event.stopPropagation();
+            // Ctrl + Enter saves from the description, where Enter makes a new line.
+            if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && event.target instanceof HTMLTextAreaElement) event.target.form?.requestSubmit();
             const typing = (event.target as HTMLElement).matches("input, textarea, select");
             if (event.key === "Escape") {
                 if (draft) setDraft(null);
@@ -741,12 +743,13 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                         return (
                             <div key={dateKey(day)} className="calColumn">
                                 {items.map(({ occurrence, top, bottom, column, columns }) => {
-                                    const short = bottom - top < 45;
+                                    // Room for one line only (depends on the zoom).
+                                    const short = (bottom - top) / 60 * HOUR < 36;
                                     return (
                                         <div
                                             key={occurrence.key}
                                             data-key={occurrence.key}
-                                            title={`${occurrence.event.title || TEXT.untitled} · ${timeRange(occurrence)}`}
+                                            title={`${occurrence.event.title || TEXT.untitled} · ${timeRange(occurrence)}${occurrence.event.notes ? `\n${occurrence.event.notes}` : ""}`}
                                             className="calEvent"
                                             data-short={short}
                                             data-dragged={drag && drag.kind !== "create" && drag.occurrence.key === occurrence.key}
@@ -762,6 +765,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                                             <strong>{occurrence.event.title || TEXT.untitled}</strong>
                                             {short ? <small> {timeFormat.format(occurrence.start)}</small> : <small>{timeRange(occurrence)}</small>}
                                             {!short && occurrence.event.location && <small className="calEventLocation">{occurrence.event.location}</small>}
+                                            {!short && occurrence.event.notes && <span className="calEventNotes">{occurrence.event.notes}</span>}
                                             <span className="calResize" data-resize="true" aria-hidden="true" />
                                         </div>
                                     );
@@ -891,6 +895,7 @@ function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDe
                 <datalist id="calTitles">
                     {[...known.values()].slice(0, 60).map((candidate) => <option key={candidate.id} value={candidate.title.trim()} />)}
                 </datalist>
+                <textarea placeholder={TEXT.notes} rows={3} value={event.notes ?? ""} onChange={(change) => setEvent({ ...event, notes: change.target.value })} />
                 {follows && isNew && <p className="calEditorHint">{TEXT.follows(follows.title, follows.now)}</p>}
                 <label className="calToggle">
                     <input type="checkbox" checked={event.allDay} onChange={(change) => toggleAllDay(change.target.checked)} />
@@ -933,7 +938,6 @@ function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDe
                     <MapPin size={14} aria-hidden="true" />
                     <input placeholder={TEXT.location} value={event.location ?? ""} onChange={(change) => setEvent({ ...event, location: change.target.value })} />
                 </label>
-                <textarea placeholder={TEXT.notes} rows={3} value={event.notes ?? ""} onChange={(change) => setEvent({ ...event, notes: change.target.value })} />
                 {event.repeat !== "none" && !isNew && <p className="calEditorHint">{TEXT.series}</p>}
                 <div className="calEditorActions">
                     {!isNew && (
