@@ -1,8 +1,9 @@
-// Keeps this browser's conversations in step with the server, so every computer sees all
+// Keeps this browser's conversations and calendar in step with the server, so every computer sees all
 // of them. The browser loads only the index (titles, dates, lengths); a conversation from
 // another computer is fetched when it is opened or searched. Changes made here are sent up
 // a few seconds after they happen. Needs the owner's password (the usage panel's).
 
+import { calendarChanges, mergeCalendar, onLocalCalendarChange, type CalendarEntry } from "../utils/calendar";
 import { loadStoredConversations, saveFetchedConversations, type StoredConversation } from "./conversationStorage";
 
 export const OWNER_PASSWORD_KEY = "usageReportPassword";
@@ -143,6 +144,18 @@ async function fetchConversations(ids: string[]) {
     return found;
 }
 
+/** Sends what changed in the calendar here; the server answers with the calendar of all computers. */
+async function sendCalendar(remote: CalendarEntry[]) {
+    const changes = calendarChanges(remote);
+    if (!changes.length) return;
+    const result = await call<{ calendar: CalendarEntry[] }>("calendar", { entries: changes });
+    if (result) calendarOnServer = result.calendar;
+    if (result) mergeCalendar(result.calendar);
+}
+
+/** The server's calendar as last seen this visit (null: not yet). */
+let calendarOnServer: CalendarEntry[] | null = null;
+
 let running: Promise<void> | null = null;
 
 /** Sends what changed here, then reads the index and updates local copies that are out of date. */
@@ -150,8 +163,17 @@ export function syncNow(): Promise<void> {
     running ??= (async () => {
         setStatus({ state: "syncing" });
         try {
-            const index = await call<{ conversations: RemoteMeta[] }>("index");
+            const index = await call<{ conversations: RemoteMeta[]; calendar?: CalendarEntry[] }>("index");
             if (!index) return;
+            let calendarError: unknown;
+            try {
+                calendarOnServer = index.calendar ?? [];
+                mergeCalendar(calendarOnServer);
+                await sendCalendar(calendarOnServer);
+            } catch (error) {
+                // The conversations are still synchronized.
+                calendarError = error;
+            }
             const remote = new Map(index.conversations.map((meta) => [meta.id, meta]));
             const sent = await sendChanged(remote);
             if (sent === null) return;
@@ -167,6 +189,7 @@ export function syncNow(): Promise<void> {
             window.dispatchEvent(new Event("conversation-history-updated"));
             setStatus({ state: "ok", at: Date.now(), total: metas.length });
             void uploadAttachments().catch((error) => console.error("Attachment upload:", error));
+            if (calendarError) throw calendarError;
         } catch (error) {
             console.error("Conversation sync:", error);
             setStatus({ state: "error", message: error instanceof Error ? error.message : "Sync failed" });
@@ -307,6 +330,18 @@ export function startConversationSync() {
         timer = window.setTimeout(() => void syncNow(), 3000);
     };
     window.addEventListener("conversation-history-updated", soon);
+    let calendarTimer: number | undefined;
+    onLocalCalendarChange(() => {
+        if (status.state === "notConfigured" || status.state === "needsPassword") return;
+        window.clearTimeout(calendarTimer);
+        calendarTimer = window.setTimeout(() => {
+            if (!calendarOnServer) return void syncNow();
+            sendCalendar(calendarOnServer).catch((error) => {
+                console.error("Calendar sync:", error);
+                setStatus({ state: "error", message: error instanceof Error ? error.message : "Sync failed" });
+            });
+        }, 1000);
+    });
     window.setInterval(() => { if (document.visibilityState === "visible") void syncNow(); }, REFRESH_MS);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void syncNow(); });
     void syncNow();

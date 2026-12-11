@@ -1,8 +1,11 @@
-// The user's appointment calendar, kept in this browser. Times are stored as
+// The user's appointment calendar, kept in this browser and in step with the user's
+// other computers (see conversationSync). Times are stored as
 // local wall-clock strings ("2026-11-26T09:30"), so an appointment stays at
 // 9:30 whatever the time zone does. The characters are told what is coming up.
 
 const CALENDAR_KEY = "calendarEvents";
+/** When which event was deleted, so another computer doesn't bring it back. */
+const DELETED_KEY = "calendarDeleted";
 
 export type Repeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
 export type CalendarId = "personal" | "work" | "family" | "important" | "other";
@@ -19,7 +22,12 @@ export type CalendarEvent = {
     repeat: Repeat;
     location?: string;
     notes?: string;
+    /** Last change (ms); missing on events from before the calendar was synchronized. */
+    updatedAt?: number;
 };
+
+/** An event, or the trace of a deleted one, as computers exchange it. */
+export type CalendarEntry = CalendarEvent | { id: string; deleted: true; updatedAt: number };
 
 /** One appearance of an event in time (a repeating event has many). */
 export type Occurrence = { event: CalendarEvent; start: Date; end: Date; key: string };
@@ -63,17 +71,91 @@ function load(): CalendarEvent[] {
     }
 }
 
+function loadDeleted(): Record<string, number> {
+    try {
+        return JSON.parse(localStorage.getItem(DELETED_KEY) ?? "{}") as Record<string, number>;
+    } catch {
+        return {};
+    }
+}
+
 let events = load();
+let deleted = loadDeleted();
+/** Whether the browser's storage holds what is in memory. */
+let stored = true;
 const listeners = new Set<() => void>();
+const localListeners = new Set<() => void>();
+const notify = () => { for (const listener of listeners) listener(); };
+
+/** Another tab may have changed the calendar: always start from what is stored. */
+function refresh() {
+    if (!stored) return;
+    events = load();
+    deleted = loadDeleted();
+}
+
+window.addEventListener("storage", (event) => {
+    if (event.key !== CALENDAR_KEY && event.key !== DELETED_KEY && event.key !== null) return;
+    refresh();
+    notify();
+});
 
 function save(next: CalendarEvent[]) {
     events = next;
     try {
+        localStorage.setItem(DELETED_KEY, JSON.stringify(deleted));
         localStorage.setItem(CALENDAR_KEY, JSON.stringify(events));
+        stored = true;
     } catch {
         // Storage full or unavailable: the changes then last for this visit only.
+        stored = false;
     }
-    for (const listener of listeners) listener();
+    notify();
+}
+
+/** Called after each change made here (not for changes that came from another computer). */
+export function onLocalCalendarChange(listener: () => void) {
+    localListeners.add(listener);
+    return () => localListeners.delete(listener);
+}
+
+/** Later than any version known here, even if this computer's clock runs behind. */
+const nextChange = (id: string) =>
+    Math.max(Date.now(), (events.find((event) => event.id === id)?.updatedAt ?? 0) + 1, (deleted[id] ?? 0) + 1);
+
+/** Everything here that the server doesn't have yet, or has an older version of. */
+export function calendarChanges(remote: CalendarEntry[]): CalendarEntry[] {
+    refresh();
+    const there = new Map(remote.map((entry) => [entry.id, entry.updatedAt ?? 0]));
+    const here: CalendarEntry[] = [
+        ...events.map((event) => ({ ...event, updatedAt: event.updatedAt ?? 0 })),
+        ...Object.entries(deleted).map(([id, updatedAt]) => ({ id, deleted: true as const, updatedAt })),
+    ];
+    return here.filter((entry) => !there.has(entry.id) || (entry.updatedAt ?? 0) > there.get(entry.id)!);
+}
+
+/** Takes over what is newer on the server; per event, the last change wins. */
+export function mergeCalendar(remote: CalendarEntry[]) {
+    refresh();
+    const merged = new Map(events.map((event) => [event.id, event]));
+    const gone = { ...deleted };
+    let changed = false;
+    for (const entry of remote) {
+        const at = entry.updatedAt ?? 0;
+        const known = merged.get(entry.id);
+        if ((known && (known.updatedAt ?? 0) >= at) || (gone[entry.id] ?? -1) >= at) continue;
+        changed = true;
+        if ("deleted" in entry) {
+            merged.delete(entry.id);
+            gone[entry.id] = at;
+        } else {
+            merged.set(entry.id, entry);
+            delete gone[entry.id];
+        }
+    }
+    if (!changed) return;
+    deleted = gone;
+    save([...merged.values()]);
 }
 
 export const getEvents = () => events;
@@ -84,14 +166,22 @@ export function subscribe(listener: () => void) {
     return () => listeners.delete(listener);
 }
 
-export function saveEvent(event: CalendarEvent) {
+export function saveEvent(changed: CalendarEvent) {
+    refresh();
+    const event = { ...changed, updatedAt: nextChange(changed.id) };
+    const { [event.id]: _restored, ...rest } = deleted;
+    deleted = rest;
     save(events.some((candidate) => candidate.id === event.id)
         ? events.map((candidate) => candidate.id === event.id ? event : candidate)
         : [...events, event]);
+    for (const listener of localListeners) listener();
 }
 
 export function deleteEvent(id: string) {
+    refresh();
+    deleted = { ...deleted, [id]: nextChange(id) };
     save(events.filter((event) => event.id !== id));
+    for (const listener of localListeners) listener();
 }
 
 export const newEventId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;

@@ -24,7 +24,10 @@ export type ConversationMeta = {
     /** The first lines, for the map's preview. */
     preview: { role: string; speaker?: string; speakerName?: string; content: string }[];
 };
-type Index = { version: 1; conversations: Record<string, ConversationMeta> };
+/** A calendar event, or the trace of a deleted one (see src/utils/calendar.ts). */
+type CalendarEntry = { id: string; updatedAt: number; deleted?: true; [field: string]: unknown };
+/** The calendar lives in the index, which browsers read anyway: no extra store requests. */
+type Index = { version: 1; conversations: Record<string, ConversationMeta>; calendar?: Record<string, CalendarEntry> };
 
 const INDEX = "index.json";
 const path = (id: string) => `conversations/${id}.json`;
@@ -36,6 +39,33 @@ const FILE_LIMIT = 3_000_000;
 const MAX_PARTS = 24;
 /** The entry of a file stored in parts: names how many there are. */
 const PARTS_TYPE = "application/x-aibot-parts+json";
+
+const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const REPEATS = ["none", "daily", "weekly", "monthly", "yearly"];
+const CALENDAR_IDS = ["personal", "work", "family", "important", "other"];
+const MAX_ENTRIES = 10_000;
+
+/** A calendar entry with only the fields it should have, or null if it makes no sense. */
+function calendarEntry(raw: unknown): CalendarEntry | null {
+    const entry = raw as Record<string, unknown> | null;
+    if (!entry || typeof entry.id !== "string" || !ID.test(entry.id)) return null;
+    const updatedAt = Number(entry.updatedAt) || 0;
+    if (entry.deleted) return { id: entry.id, deleted: true, updatedAt };
+    if (!LOCAL_TIME.test(String(entry.start)) || !LOCAL_TIME.test(String(entry.end))) return null;
+    if (!REPEATS.includes(String(entry.repeat)) || !CALENDAR_IDS.includes(String(entry.calendar))) return null;
+    return {
+        id: entry.id,
+        title: String(entry.title ?? "").slice(0, 500),
+        start: entry.start,
+        end: entry.end,
+        allDay: Boolean(entry.allDay),
+        calendar: entry.calendar,
+        repeat: entry.repeat,
+        ...(entry.location ? { location: String(entry.location).slice(0, 500) } : {}),
+        ...(entry.notes ? { notes: String(entry.notes).slice(0, 20_000) } : {}),
+        updatedAt,
+    };
+}
 
 async function read<T>(pathname: string): Promise<{ value: T; etag: string } | null> {
     // The ETag for conditional writes comes from head(), the one the SDK documents for ifMatch.
@@ -110,7 +140,21 @@ export async function conversationSync(body: Record<string, unknown> | undefined
         const op = body?.op;
         if (op === "index") {
             const index = await read<Index>(INDEX);
-            return res.status(200).json({ configured: true, conversations: Object.values(index?.value.conversations ?? {}) });
+            return res.status(200).json({ configured: true, conversations: Object.values(index?.value.conversations ?? {}), calendar: Object.values(index?.value.calendar ?? {}) });
+        }
+        // Calendar changes from one computer; answers with the calendar of all of them.
+        if (op === "calendar") {
+            const incoming = (Array.isArray(body?.entries) ? body.entries : []).slice(0, MAX_ENTRIES)
+                .map(calendarEntry).filter((entry): entry is CalendarEntry => Boolean(entry));
+            const merge = (index: Index) => {
+                const calendar = index.calendar ??= {};
+                for (const entry of incoming) {
+                    // Per event, the last change wins.
+                    if (!Object.hasOwn(calendar, entry.id) || entry.updatedAt > calendar[entry.id].updatedAt) calendar[entry.id] = entry;
+                }
+            };
+            const index = incoming.length ? await updateIndex(merge) : (await read<Index>(INDEX))?.value;
+            return res.status(200).json({ configured: true, calendar: Object.values(index?.calendar ?? {}) });
         }
         if (op === "get") {
             const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, MAX_IDS);

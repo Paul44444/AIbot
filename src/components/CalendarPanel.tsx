@@ -6,6 +6,8 @@ import {
     parseLocal, saveEvent, startOfDay, subscribe, toLocal,
 } from "../utils/calendar";
 import type { CalendarEvent, CalendarId, Occurrence, Repeat } from "../utils/calendar";
+import { syncNow } from "../data/conversationSync";
+import SyncBadge from "./SyncBadge";
 
 // A calendar in the style of Apple Calendar and Outlook: month, week and day
 // views; drag in the week or day view to create an appointment, drag one to
@@ -181,6 +183,8 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
 
     useEffect(() => {
         panelRef.current?.focus();
+        // What other computers entered meanwhile.
+        void syncNow();
     }, []);
 
     const days = visibleDays(view, cursor);
@@ -242,6 +246,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                     </button>
                 </div>
                 <h2 className="calTitle">{title}</h2>
+                <SyncBadge compact />
                 <div className="calViews" role="tablist">
                     {(["day", "week", "month"] as View[]).map((option) => (
                         <button key={option} type="button" role="tab" aria-selected={view === option} onClick={() => changeView(option)}>
