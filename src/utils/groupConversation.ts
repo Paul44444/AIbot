@@ -25,6 +25,15 @@ import {
 
 type Session = Awaited<ReturnType<typeof startRealtimeVoiceSession>>;
 
+/** Answers for everyone while OpenAI can't be reached. */
+const OPENAI_STAND_IN = "claude-sonnet-5-5";
+const OPENAI_DOWN = "OpenAI is unavailable";
+/** OpenAI refused for lack of credit (or the key no longer works). */
+export function isOpenAiOutOfCredit(error: unknown) {
+    const text = error instanceof Error ? error.message : String(error);
+    return /insufficient_quota|credit_balance_exhausted|exceeded your current quota|invalid_api_key/i.test(text) || text === OPENAI_DOWN;
+}
+
 export type RaisedHand = { id: CharacterId; teaser: string };
 
 /** A character wants to use the user's computer; answer with finishComputerCall. */
@@ -53,6 +62,8 @@ export type GroupCallbacks = {
     onHands: (hands: RaisedHand[]) => void;
     onAddresseeChange: (id: CharacterId) => void;
     onConnectionError: (id: CharacterId, error: unknown) => void;
+    /** OpenAI turned out to be unreachable (no credit left): speaking is off, Claude answers typed messages. */
+    onOpenAiDown?: () => void;
     /** A character wants to sketch; answer with finishDiagram once it is drawn. */
     onDiagramRequest: (request: DiagramRequest) => void;
     /** A character uses the user's computer (only offered while the bridge is connected). */
@@ -355,7 +366,19 @@ export class GroupConversation {
 
     /** Which model writes a character's replies; null when their realtime session answers itself. */
     private brainModel(id: CharacterId) {
-        return this.brainModels.has(id) ? this.brainModels.get(id)! : CHARACTER_BY_ID[id].brainModel ?? null;
+        const model = this.brainModels.has(id) ? this.brainModels.get(id)! : CHARACTER_BY_ID[id].brainModel ?? null;
+        // Without OpenAI everyone thinks with Claude (and is read by ElevenLabs, see api/voice.ts).
+        if (this.openAiDown && !this.patients) return model?.startsWith("claude") ? model : OPENAI_STAND_IN;
+        return model;
+    }
+
+    /** OpenAI can't be reached (e.g. no credit left): no realtime sessions, typed messages go to Claude. */
+    private openAiDown = false;
+    get withoutOpenAi() { return this.openAiDown; }
+    private markOpenAiDown() {
+        if (this.openAiDown) return;
+        this.openAiDown = true;
+        this.callbacks.onOpenAiDown?.();
     }
 
     /** Characters whose replies come from their own text model; their realtime session only listens. */
@@ -634,7 +657,17 @@ export class GroupConversation {
             void this.think(target, { quick: true });
             return;
         }
-        const session = await this.connect(target);
+        let session: Session;
+        try {
+            session = await this.connect(target);
+        } catch (error) {
+            // OpenAI just turned out to be out: Claude answers this message.
+            if (!this.openAiDown) throw error;
+            this.recordUserLine(text, target, target, attachments);
+            this.callbacks.onUserText(shown, metas);
+            void this.think(target, { quick: true });
+            return;
+        }
         this.signal.throwIfAborted();
         this.tellVideoPosition(target);
         this.recordUserLine(text, target, target, attachments);
@@ -805,6 +838,7 @@ export class GroupConversation {
     connect(id: CharacterId) {
         let pending = this.sessions.get(id);
         if (pending) return pending;
+        if (this.openAiDown) return Promise.reject(new Error(OPENAI_DOWN));
 
         const character = CHARACTER_BY_ID[id];
         pending = (async () => {
@@ -855,6 +889,10 @@ export class GroupConversation {
         })();
         pending.catch((error) => {
             this.sessions.delete(id);
+            if (isOpenAiOutOfCredit(error)) {
+                this.markOpenAiDown();
+                return;
+            }
             if (!this.signal.aborted) this.callbacks.onConnectionError(id, error);
         });
         this.sessions.set(id, pending);
@@ -862,8 +900,14 @@ export class GroupConversation {
     }
 
     private async attachMicrophone() {
-        if (!this.microphone) return;
-        await this.connect(this.addressee);
+        if (!this.microphone || this.openAiDown) return;
+        try {
+            await this.connect(this.addressee);
+        } catch (error) {
+            // Without OpenAI there is no listening; typed messages still work.
+            if (this.openAiDown) return;
+            throw error;
+        }
         await this.routeMicrophone();
     }
 
@@ -1237,7 +1281,7 @@ export class GroupConversation {
 
     private voiceUrl(id: CharacterId, text: string) {
         const character = CHARACTER_BY_ID[id];
-        return `/api/voice?${new URLSearchParams({ voice: this.expressiveVoice(id) ?? character.textVoice!, text, speed: String(this.speed) })}`;
+        return `/api/voice?${new URLSearchParams({ voice: this.expressiveVoice(id) ?? character.textVoice ?? character.voice, text, speed: String(this.speed) })}`;
     }
 
     /**

@@ -14,6 +14,12 @@ const VOICES = new Set([
 ]);
 /** OpenAI voices, the same as the characters' realtime voices. */
 const OPENAI_VOICES = new Set(["cedar", "marin", "ash"]);
+/** When OpenAI can't speak (e.g. no credit left), these ElevenLabs voices stand in for its voices. */
+const ELEVEN_FOR: Record<string, string> = {
+    cedar: "JBFqnCBsd6RMkjVDRZzb",
+    marin: "EXAVITQu4vr4xnSDxMaL",
+    ash: "SOYHLrjzK2X1ezoPC6cr",
+};
 /** How OpenAI's speech model reads; example interviews read the doctor and the patient. */
 const OPENAI_STYLES: Record<string, string> = {
     default: "Speak calmly and clearly, like a friendly scientist in a relaxed conversation.",
@@ -33,12 +39,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // so the client also keeps to one request at a time (see loadPiece in groupConversation.ts).
     const abort = new AbortController();
     res.on("close", () => { if (!res.writableFinished) abort.abort(); });
-    const speak = () => OPENAI_VOICES.has(voice)
+    let standIn = false;
+    const speak = () => OPENAI_VOICES.has(voice) && !standIn
         ? openAiSpeech(text, voice, Number(req.query.speed) || 1, OPENAI_STYLES[String(req.query.role ?? "")] ?? OPENAI_STYLES.default, abort.signal)
-        : elevenLabs(text, voice, Number(req.query.speed) || 1, abort.signal);
+        : elevenLabs(text, ELEVEN_FOR[voice] ?? voice, Number(req.query.speed) || 1, abort.signal);
     let upstream: Response | null;
     try {
         upstream = await speak();
+        if (OPENAI_VOICES.has(voice) && upstream && !upstream.ok) {
+            // OpenAI can't speak right now (no credit left, an outage): ElevenLabs reads instead.
+            console.error("OpenAI speech error", upstream.status, (await upstream.text().catch(() => "")).slice(0, 300));
+            standIn = true;
+            upstream = await speak();
+        }
         // Busy: a moment later there is usually room again.
         for (let attempt = 1; upstream?.status === 429 && attempt <= 5; attempt++) {
             await upstream.text().catch(() => "");

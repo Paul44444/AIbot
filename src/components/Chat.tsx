@@ -461,6 +461,7 @@ const SPEECH_LANGUAGES: { code: string; name: string; english: string }[] = [
 const AUTO_LANGUAGE = "auto";
 const transcriptionLanguage = (code: string) => code === AUTO_LANGUAGE ? null : code;
 const SPEECH_LANGUAGE_KEY = "speechLanguage";
+const OPENAI_DOWN_MIC = "Speaking is off right now: OpenAI, which listens, is out of credit. Type instead; Claude answers.";
 const WORD_HELP_KEY = "wordHelp";
 
 /** The saved choice, else the browser's language (closer to what people speak than their location). */
@@ -1604,6 +1605,9 @@ export default function Chat({
             setGapWordsError(false);
         }
     };
+    /** OpenAI has no credit left: speaking is off, Claude answers typed messages (a note says so). */
+    const [openAiDown, setOpenAiDown] = useState(false);
+    const [openAiNoteClosed, setOpenAiNoteClosed] = useState(false);
     const [gapWords, setGapWords] = useState<GapWord[]>([]);
     const [gapWordsLoading, setGapWordsLoading] = useState(false);
     const [gapWordsError, setGapWordsError] = useState(false);
@@ -1615,7 +1619,7 @@ export default function Chat({
 
     const detectGapWords = async (transcript: string) => {
         const normalized = transcript.trim();
-        if (!wordHelpRef.current) return;
+        if (!wordHelpRef.current || groupRef.current?.withoutOpenAi) return;
         if (!normalized || normalized === lastGapTranscriptRef.current) return;
 
         lastGapTranscriptRef.current = normalized;
@@ -1630,6 +1634,8 @@ export default function Chat({
                 body: JSON.stringify({ transcript: normalized }),
             });
 
+            // 429: OpenAI has no credit left (or is busy); the panel stays away instead of showing an error.
+            if (response.status === 429) return;
             if (!response.ok) throw new Error(`Gap-word detection failed: ${response.status}`);
 
             const data = await response.json() as { words: GapWord[] };
@@ -1967,6 +1973,13 @@ export default function Chat({
                 }
             },
             onToolStart: (id, name) => showWork(id, TOOL_WORK[name] ?? "is working…"),
+            onOpenAiDown: () => {
+                setOpenAiDown(true);
+                setSpeechPreparing(false);
+                if (groupRef.current) groupRef.current.setMicrophoneMuted(true);
+                setMicrophoneEnabled(false);
+                setMicrophoneConnecting(false);
+            },
             onConnectionError: (id, error) => {
                 updateOpenRequest((entry) => ({ ...entry, doneAt: Date.now() }));
                 console.error(`${CHARACTER_BY_ID[id].name} could not join:`, error);
@@ -2052,6 +2065,10 @@ export default function Chat({
             return;
         }
 
+        if (group.withoutOpenAi) {
+            setMicrophoneError(OPENAI_DOWN_MIC);
+            return;
+        }
         setMicrophoneConnecting(true);
         setMicrophoneError(null);
         warmUpBrain();
@@ -3048,6 +3065,12 @@ ${topicGuidance}
                 onSmythModel={changeSmythModel}
                 onPasteFiles={addFiles}
             />
+            {openAiDown && !openAiNoteClosed && (
+                <div className="openAiDownNote" role="status">
+                    <span><strong>OpenAI is out of credit right now.</strong> Speaking and sketches are off for the moment; typed messages are answered by Claude.</span>
+                    <button type="button" onClick={() => setOpenAiNoteClosed(true)} aria-label="Close this note">×</button>
+                </div>
+            )}
             {(pendingFiles.length > 0 || preparingFiles > 0) && (
                 <div className="pendingAttachments">
                     <AttachmentChips attachments={pendingFiles.map((file) => file.meta)} previews={pendingPreviews} onRemove={removePendingFile} />

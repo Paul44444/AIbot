@@ -3088,3 +3088,26 @@ button:focus-visible {
 .homeLink:hover,
 .homeLink:focus-visible { color: white; background: rgba(68, 136, 255, 0.9); }
 @media (max-width: 700px) { .homeLink { font-size: 11px; padding: 4px 8px; } }
+
+/* OpenAI has no credit left: a small note above the input says what still works. */
+.openAiDownNote {
+    position: fixed;
+    left: 50%;
+    top: 112px;
+    z-index: 10001;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(620px, calc(100vw - 40px));
+    padding: 8px 10px 8px 14px;
+    transform: translateX(-50%);
+    border: 1px solid rgba(255, 196, 120, 0.55);
+    border-radius: 10px;
+    color: #fbeedd;
+    background: rgba(48, 36, 22, 0.94);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+    font-size: 13px;
+    line-height: 1.4;
+}
+.openAiDownNote strong { color: #ffd59a; }
+.openAiDownNote button { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: rgba(255, 255, 255, 0.1); font-size: 17px; line-height: 1; cursor: pointer; }

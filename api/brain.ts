@@ -23,6 +23,8 @@ import { gloss, watchMoment } from "./_watch.js";
 const MODELS = new Set(["gpt-6.1-sol", ...CLAUDE_MODELS]);
 /** Answers for a Claude character while Claude can't be reached. */
 const FALLBACK_MODEL = "gpt-6.1-sol";
+/** Answers for the GPT models when OpenAI can't be reached. */
+const OPENAI_STAND_IN = "claude-sonnet-5-5";
 const MAX_INSTRUCTIONS = 30_000;
 const MAX_INPUT_ITEMS = 200;
 
@@ -165,7 +167,7 @@ function jsonStringPrefix(json: string, from: number) {
 }
 
 /** Streams a Responses API call, handing each text delta to `onText`; returns false if the call failed. */
-async function streamModel(request: object, res: VercelResponse, onText: (delta: string) => void, onEvent?: (event: StreamEvent) => void, prelude?: object) {
+async function streamModel(request: object, res: VercelResponse, onText: (delta: string) => void, onEvent?: (event: StreamEvent) => void, prelude?: object, quiet = false) {
     const upstream = await fetch("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
@@ -174,7 +176,8 @@ async function streamModel(request: object, res: VercelResponse, onText: (delta:
     if (!upstream.ok || !upstream.body) {
         const detail = await upstream.text().catch(() => "");
         console.error("Model error", upstream.status, detail.slice(0, 500));
-        res.status(502).send(`Model error ${upstream.status}`);
+        // Quiet: the caller tries another model and answers itself.
+        if (!quiet) res.status(502).send(`Model error ${upstream.status}`);
         return false;
     }
     res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
@@ -372,8 +375,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const prelude = answeringModel !== model
         ? { type: "thought", text: "Claude cannot be reached right now (probably no Anthropic credit left), so GPT answers instead. " }
         : undefined;
+    // A GPT model that can't be reached (e.g. no OpenAI credit left) hands over to Claude.
+    const quiet = answeringModel === model;
 
-    await streamModel({
+    const answered = await streamModel({
         model: answeringModel,
         instructions,
         input: body.input,
@@ -393,5 +398,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (event.type === "response.output_item.done" && event.item?.type === "function_call") {
             send(res, { type: "call", name: event.item.name, callId: event.item.call_id, arguments: event.item.arguments ?? "{}" });
         }
-    }, prelude);
+    }, prelude, quiet);
+    if (answered || !quiet) return;
+    if (await streamClaude(OPENAI_STAND_IN, instructions, body.input, functions, res, deep ? "high" : "low", searches) === "done") return;
+    res.status(502).send("No model can be reached");
 }
