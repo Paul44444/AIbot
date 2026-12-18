@@ -141,3 +141,29 @@
     .diagramBoard.isEditing .diagramZoom { right: 10px; }
     .diagramInspector { width: auto; left: 10px; top: auto; bottom: 10px; max-height: calc(46% - 20px); }
 }
+
+/* The shared whiteboard inside the conversation tree (a node of its own). */
+.diagramPanel.isEmbedded,
+.diagramPanel.isEmbedded.isMaximized {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    height: 560px;
+    margin: 4px -4px 2px;
+    border-radius: 12px;
+    box-shadow: none;
+    backdrop-filter: none;
+    animation: none;
+    cursor: auto;
+}
+.diagramPanel.isEmbedded .diagramHeader { padding: 8px 8px 6px 12px; }
+.diagramPanel.isEmbedded .diagramHeader h2 { font-size: 16px; }
+.diagramPanel.isEmbedded .diagramToolbar { margin: 0 8px 6px; }
+.diagramPanel.isEmbedded .diagramBody { margin: 0 8px; }
+.diagramPanel.isEmbedded .diagramTakeaway { margin: 8px; }
+.diagramPanel.isEmbedded .diagramHint { flex-basis: 100%; margin: 2px 0 0; }
+.diagramSaving { font-size: 11.5px; color: rgba(255, 255, 255, 0.55); }
+/* On the shared board the sketch uses the whole width; the inspector appears over it while something is selected. */
+.diagramPanel.isEmbedded .diagramBoard.isEditing { padding-right: 0; }
+.diagramPanel.isEmbedded .diagramBoard.isEditing .diagramZoom { right: 10px; }
+.diagramPanel.isEmbedded .diagramInspector { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }

@@ -244,11 +244,16 @@ function ColorSwatches({ value, onChange, allowAuto }: { value: DiagramColor | n
 }
 
 /** The shared whiteboard: shows a sketch while it is drawn and when it is ready, plus all saved sketches. */
-export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave, onShare, shareTarget }: {
+export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave, onShare, shareTarget, embedded = false }: {
     diagram: DiagramState;
-    library: SketchLibrary;
-    onOpen: (entry: SketchEntry) => void;
-    onClose: () => void;
+    library?: SketchLibrary;
+    onOpen?: (entry: SketchEntry) => void;
+    onClose?: () => void;
+    /**
+     * A board inside the conversation tree, shared with the characters: always editable,
+     * changes are kept as they happen, and a character's new version arrives in place.
+     */
+    embedded?: boolean;
     /** Keeps the user's edited version of the sketch. */
     onSave?: (spec: DiagramSpec) => void;
     /** Hands the (edited) sketch to the group, with what the user wants changed. */
@@ -257,8 +262,8 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
     /** Who gets the sketch when shared. */
     shareTarget?: string;
 }) {
-    const sketchCount = library.current.length + library.earlier.reduce((sum, group) => sum + group.sketches.length, 0);
-    const [showLibrary, setShowLibrary] = useState(() => sketchCount > 0 && window.innerWidth >= 1000);
+    const sketchCount = library ? library.current.length + library.earlier.reduce((sum, group) => sum + group.sketches.length, 0) : 0;
+    const [showLibrary, setShowLibrary] = useState(() => !embedded && sketchCount > 0 && window.innerWidth >= 1000);
     const svgRef = useRef<SVGSVGElement>(null);
     const contentRef = useRef<SVGGElement>(null);
     const boardRef = useRef<HTMLDivElement>(null);
@@ -349,10 +354,54 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
         setSharing(false);
     }, [dirty, onSave]);
 
+    // On the shared board: editing all the time, each change kept a moment later.
+    const savedSpec = useRef<DiagramSpec | undefined>(undefined);
+    useEffect(() => {
+        if (!embedded || !diagram.spec) return;
+        if (diagram.spec === savedSpec.current) return;
+        const next = diagram.spec.positions ? diagram.spec : { ...diagram.spec, positions: frozenPositions(placeSpec(diagram.spec, boardAspect)) };
+        if (draftRef.current) {
+            // Someone else's new version: one undo step brings the previous one back.
+            const h = history.current;
+            h.past.push(draftRef.current);
+            h.future = [];
+            h.lastKey = null;
+            setHistorySize({ past: h.past.length, future: 0 });
+        } else {
+            history.current = { past: [], future: [], lastKey: null };
+        }
+        savedSpec.current = diagram.spec;
+        draftRef.current = next;
+        setDraft(next);
+        setDirty(false);
+        setSelection(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version from outside
+    }, [embedded, diagram.spec]);
+    useEffect(() => {
+        if (!embedded || !dirty || !draft) return;
+        const timer = window.setTimeout(() => {
+            savedSpec.current = draft;
+            setDirty(false);
+            onSave?.(draft);
+        }, 700);
+        return () => window.clearTimeout(timer);
+    }, [embedded, dirty, draft, onSave]);
+    // Several boards can be on the page: keys act on the one last clicked.
+    const sectionRef = useRef<HTMLElement>(null);
+    const [active, setActive] = useState(!embedded);
+    useEffect(() => {
+        if (!embedded) return;
+        const down = (event: PointerEvent) => setActive(Boolean(sectionRef.current?.contains(event.target as Node)));
+        window.addEventListener("pointerdown", down, true);
+        return () => window.removeEventListener("pointerdown", down, true);
+    }, [embedded]);
+
     // A different sketch replaces the one being edited (after keeping the edits).
     const shownKey = diagram.key;
     const editedKey = useRef<string | undefined>(undefined);
     useEffect(() => {
+        // The shared board keeps its draft; new versions come in through the effect above.
+        if (embedded) return;
         if (draftRef.current && editedKey.current !== shownKey) finishEditing();
         editedKey.current = shownKey;
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another sketch is shown
@@ -508,7 +557,7 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
 
     // Keyboard while editing: Delete removes, Ctrl+Z / Ctrl+Y undo and redo, Escape deselects.
     useEffect(() => {
-        if (!editing) return;
+        if (!editing || !active) return;
         const onKey = (event: KeyboardEvent) => {
             const typing = event.target instanceof HTMLElement && event.target.closest("input, textarea, select");
             if (typing) return;
@@ -531,7 +580,7 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [editing, selection, undo, redo, deleteSelection]);
+    }, [editing, active, selection, undo, redo, deleteSelection]);
 
     const share = () => {
         const spec = draftRef.current ?? diagram.spec;
@@ -573,6 +622,15 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
         return () => observer.disconnect();
     }, []);
 
+    // Ctrl + wheel zooms the board, not the whole page.
+    useEffect(() => {
+        const board = boardRef.current;
+        if (!board || !embedded) return;
+        const wheel = (event: WheelEvent) => { if (event.ctrlKey) event.preventDefault(); };
+        board.addEventListener("wheel", wheel, { passive: false });
+        return () => board.removeEventListener("wheel", wheel);
+    }, [embedded]);
+
     const selectedNode = selection?.kind === "node" ? draft?.nodes.find((node) => node.id === selection.id) : undefined;
     const selectedEdge = selection?.kind === "edge" ? draft?.edges[selection.index] : undefined;
     const selectedGroup = selection?.kind === "group" ? draft?.groups.find((group) => group.id === selection.id) : undefined;
@@ -607,15 +665,15 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
     const sketchOwner = diagram.artistName === "You" ? "Your sketch" : `${diagram.artistName}'s sketch`;
 
     return (
-        <section className={`diagramPanel${maximized ? " isMaximized" : ""}${editing ? " isEditing" : ""}`} style={style} aria-label={sketchOwner}>
+        <section ref={sectionRef} className={`diagramPanel${embedded ? " isEmbedded" : ""}${maximized ? " isMaximized" : ""}${editing ? " isEditing" : ""}`} style={style} aria-label={sketchOwner}>
             <header className="diagramHeader">
                 <div>
-                    <small><PencilLine size={13} aria-hidden="true" /> {editing ? "Your version" : sketchOwner}</small>
+                    <small><PencilLine size={13} aria-hidden="true" /> {embedded ? `Shared whiteboard · ${diagram.artistName === "You" ? "by you" : `started by ${diagram.artistName}`}` : editing ? "Your version" : sketchOwner}</small>
                     <h2>{shown?.title ?? (diagram.status === "error" ? "Could not draw this" : diagram.status === "empty" ? "Whiteboard" : "Sketching…")}</h2>
                     {shown?.subtitle && <p>{shown.subtitle}</p>}
                 </div>
                 <div className="diagramActions">
-                    {!editing && (
+                    {!editing && library && (
                         <button
                             type="button"
                             onClick={() => setShowLibrary((value) => !value)}
@@ -632,18 +690,18 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
                             <PencilLine size={15} aria-hidden="true" /> Edit
                         </button>
                     )}
-                    {shown && onShare && (
+                    {shown && onShare && !embedded && (
                         <button type="button" className="diagramDownload diagramShareButton" onClick={() => setSharing((value) => !value)}
                             aria-expanded={sharing} title={`Give this version to ${shareTarget ?? "the group"}`}>
                             <Send size={15} aria-hidden="true" /> To {shareTarget ?? "the group"}
                         </button>
                     )}
-                    {editing && (
+                    {editing && !embedded && (
                         <button type="button" className="diagramDownload diagramDoneButton" onClick={finishEditing} title="Keep the changes">
                             <Check size={15} aria-hidden="true" /> Done
                         </button>
                     )}
-                    {shown && !editing && (["jpeg", "png"] as const).map((format) => (
+                    {shown && (!editing || embedded) && (["jpeg", "png"] as const).map((format) => (
                         <button
                             key={format}
                             type="button"
@@ -654,7 +712,7 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
                             <Download size={15} aria-hidden="true" /> {format === "jpeg" ? "JPG" : "PNG"}
                         </button>
                     ))}
-                    <button
+                    {!embedded && <button
                         type="button"
                         className="diagramMaximize"
                         onClick={() => setMaximized((value) => !value)}
@@ -663,10 +721,10 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
                         aria-pressed={maximized}
                     >
                         {maximized ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-                    </button>
-                    <button type="button" onClick={() => { if (editing) finishEditing(); onClose(); }} title="Close" aria-label="Close sketch">
+                    </button>}
+                    {onClose && <button type="button" onClick={() => { if (editing) finishEditing(); onClose(); }} title="Close" aria-label="Close sketch">
                         <X size={18} />
-                    </button>
+                    </button>}
                 </div>
             </header>
             {sharing && (
@@ -695,11 +753,12 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
                         })}>
                         <LayoutGrid size={15} aria-hidden="true" /> Tidy up
                     </button>
+                    {embedded && dirty && <span className="diagramSaving">saving…</span>}
                     <span className="diagramHint">Drag boxes to move them · drag the blue dot to another box for an arrow · double-click free space for a new box</span>
                 </div>
             )}
             <div className="diagramBody">
-            {showLibrary && !editing && (
+            {showLibrary && !editing && library && onOpen && (
                 <aside className="diagramLibrary" aria-label="Sketches">
                     <h3>This conversation</h3>
                     {library.current.length === 0 && <p>No sketches yet.</p>}
@@ -721,6 +780,8 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
                 className={`diagramBoard${view.zoom > 1 ? " isZoomed" : ""}${editing ? " isEditing" : ""}`}
                 ref={boardRef}
                 onWheel={(event) => {
+                    // On the board in the conversation the wheel scrolls the conversation; Ctrl + wheel zooms.
+                    if (embedded && !event.ctrlKey) return;
                     const rect = event.currentTarget.getBoundingClientRect();
                     zoomAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, (event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
                 }}
@@ -776,7 +837,7 @@ export default function DiagramPanel({ diagram, library, onOpen, onClose, onSave
                         <button type="button" onClick={() => setView(FIT)} aria-label="Fit to board" title="Fit to board"><Scan size={15} /></button>
                     </div>
                 )}
-                {editing && draft && (
+                {editing && draft && (!embedded || selection) && (
                     <aside className="diagramInspector" aria-label="Selected item" onPointerDown={(event) => event.stopPropagation()}>
                         {selectedNode && (
                             <>

@@ -224,6 +224,7 @@ function ChatTranscript({
                             loading,
                             assistantName,
                             onOpenDiagram,
+                            onEditBoard,
                             expanded,
                             onToggleExpanded,
                             activity,
@@ -243,6 +244,8 @@ function ChatTranscript({
     loading: boolean;
     assistantName: string;
     onOpenDiagram: (message: Message) => void;
+    /** A sketch on the shared whiteboard in the tree was changed by the user. */
+    onEditBoard: (message: Message, spec: DiagramSpec) => void;
     /** Covers most of the screen (the menus around it stay visible); the group then works in professional mode. */
     expanded: boolean;
     onToggleExpanded: () => void;
@@ -305,7 +308,23 @@ function ChatTranscript({
         color: characterBySpeaker(msg.speaker)?.color,
     });
     const renderContent = (msg: Message) => <>
-        {msg.diagram ? (
+        {msg.diagram && view === "tree" ? (
+            // In the tree the sketch is the shared whiteboard itself: edited right here, by everyone.
+            <Suspense fallback={<div className="transcriptSketch">{msg.content}</div>}>
+                <LazyDiagramPanel
+                    embedded
+                    diagram={{
+                        status: "ready",
+                        artistName: speakerOf(msg).name,
+                        artistColor: speakerOf(msg).color ?? USER_SKETCH_COLOR,
+                        request: "",
+                        spec: msg.diagram,
+                        key: msg.id,
+                    }}
+                    onSave={(spec) => onEditBoard(msg, spec)}
+                />
+            </Suspense>
+        ) : msg.diagram ? (
             <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>
                 {msg.content} <span>Open sketch</span>
             </button>
@@ -1595,13 +1614,22 @@ export default function Chat({
     const [diagram, setDiagram] = useState<DiagramState | null>(null);
     /** The sketch on the whiteboard now: a revision ("change the sketch") starts from it. */
     const latestSketchRef = useRef<DiagramSpec | null>(null);
+    /** The message holding the shared whiteboard in the tree (changed in place by everyone). */
+    const boardKeyRef = useRef<string | null>(null);
+    /** The whiteboard as the characters last heard it; a changed one goes along with the next message. */
+    const boardToldRef = useRef<string | null>(null);
+    const transcriptViewRef = useRef<TranscriptView>("list");
+    transcriptViewRef.current = transcriptView;
+    /** The live messages as last rendered (an answer arriving later must not work from an old list). */
+    const realtimeMessagesRef = useRef<Message[]>([]);
 
     const drawDiagram = async (request: DiagramRequest) => {
         const signal = conversationAbortRef.current.signal;
         const artist = CHARACTER_BY_ID[request.id];
         const sketch = { artistName: artist.name, artistColor: artist.color, request: request.request };
         const base = request.revise ? latestSketchRef.current : null;
-        setDiagram({ ...sketch, status: "drawing" });
+        // In the tree a node below the newest one says who is sketching.
+        if (transcriptViewRef.current !== "tree") setDiagram({ ...sketch, status: "drawing" });
         try {
             const response = await fetch("/api/diagram", {
                 method: "POST",
@@ -1618,14 +1646,36 @@ export default function Chat({
                 if (kept.length) spec.positions = Object.fromEntries(kept);
             }
             latestSketchRef.current = spec;
-            const messageId = crypto.randomUUID();
-            setDiagram({ ...sketch, status: "ready", spec, key: messageId });
-            setRealtimeMessages((prev) => [...prev, { id: messageId, role: "assistant", speaker: request.id, content: `✏️ ${spec.title}`, diagram: spec }]);
+            const inTree = transcriptViewRef.current === "tree";
+            const board = boardKeyRef.current;
+            const changedInPlace = Boolean(inTree && request.revise && board
+                && realtimeMessagesRef.current.some((message) => message.id === board && message.diagram));
+            if (changedInPlace) {
+                // The shared whiteboard in the tree changes where it is; a line below says who changed it.
+                setRealtimeMessages((prev) => {
+                    return [
+                        ...prev.map((message) => message.id === board ? { ...message, diagram: spec, content: `✏️ ${spec.title}` } : message),
+                        { id: crypto.randomUUID(), role: "assistant", speaker: request.id, content: `✏️ ${artist.name} changed the whiteboard “${spec.title}” above.` },
+                    ];
+                });
+            }
+            if (!changedInPlace) {
+                const messageId = crypto.randomUUID();
+                boardKeyRef.current = messageId;
+                setRealtimeMessages((prev) => [...prev, { id: messageId, role: "assistant", speaker: request.id, content: `✏️ ${spec.title}`, diagram: spec }]);
+                // In the tree the sketch is right there; elsewhere it opens on the whiteboard.
+                if (!inTree) setDiagram({ ...sketch, status: "ready", spec, key: messageId });
+            }
+            if (inTree) setDiagram((current) => current?.status === "drawing" ? null : current);
+            else if (changedInPlace) setDiagram({ ...sketch, status: "ready", spec, key: board! });
+            // The character hears the whole structure, so it knows what it drew.
+            boardToldRef.current = describeSpec(spec);
             groupRef.current?.finishDiagram(request.id, request.callId, {
                 ok: true,
                 title: spec.title,
-                boxes: spec.nodes.map((node) => node.label),
+                sketch: boardToldRef.current,
                 takeaway: spec.takeaway,
+                where: inTree ? "on the shared whiteboard in the conversation, where the user can change it" : "on the whiteboard",
             });
         } catch (error) {
             if (signal.aborted) return;
@@ -1988,6 +2038,7 @@ export default function Chat({
     };
 
     const [realtimeMessages, setRealtimeMessages] = useState<Message[]>([]);
+    realtimeMessagesRef.current = realtimeMessages;
 
     useEffect(() => {
         groupRef.current?.setVideoContext(video ? videoContext(video) : null, videoPosition);
@@ -2215,6 +2266,30 @@ ${topicGuidance}
     };
     const sketchCount = sketchLibrary.current.length + sketchLibrary.earlier.reduce((sum, group) => sum + group.sketches.length, 0);
 
+    /** The user changed the shared whiteboard in the tree: kept in place, and it is the board from now on. */
+    const editBoard = (message: Message, spec: DiagramSpec) => {
+        editShownMessages((list) => list.map((candidate) => (message.id ? candidate.id === message.id : candidate.diagram === message.diagram)
+            ? { ...candidate, diagram: spec, content: `✏️ ${spec.title}` }
+            : candidate));
+        latestSketchRef.current = spec;
+        if (message.id) boardKeyRef.current = message.id;
+    };
+
+    /** The whiteboard for the characters, when it changed since they last heard it (sent with the next message). */
+    const boardContext = () => {
+        const board = displayedMessages.find((message) => message.diagram && message.id && message.id === boardKeyRef.current)
+            ?? [...displayedMessages].reverse().find((message) => message.diagram);
+        if (!board?.diagram) return "";
+        const described = describeSpec(board.diagram);
+        if (described === boardToldRef.current) return "";
+        boardToldRef.current = described;
+        latestSketchRef.current = board.diagram;
+        if (board.id) boardKeyRef.current = board.id;
+        return "[The shared whiteboard in our conversation as it is now (everyone can change it; the user may have edited it, "
+            + "and their changes are deliberate). Boxes, how they are grouped and which arrows connect them:\n"
+            + `${described}\nTo change it, use draw_diagram with revise true: it starts from this version and keeps its layout.]`;
+    };
+
     const openSketch = (entry: SketchEntry) => {
         latestSketchRef.current = entry.spec;
         setDiagram({ status: "ready", artistName: entry.artistName, artistColor: entry.artistColor, request: "", spec: entry.spec, key: entry.key });
@@ -2394,6 +2469,8 @@ ${topicGuidance}
         setSpeakingId(null);
         setHands([]);
         setDiagram(null);
+        boardKeyRef.current = null;
+        boardToldRef.current = null;
         setMicrophoneEnabled(false);
         setMicrophoneConnecting(false);
         setRealtimeSpeaking(false);
@@ -2470,7 +2547,7 @@ ${topicGuidance}
 
             try {
                 primeSpeechPlayback();
-                await ensureGroup().sendText(text, typed.trim(), files);
+                await ensureGroup().sendText(text, typed.trim(), files, boardContext());
             } catch (error) {
                 if (signal.aborted) return;
                 console.error("Could not send typed group message:", error);
@@ -2848,6 +2925,7 @@ ${topicGuidance}
                     const entry = sketchLibrary.current.find((candidate) => candidate.spec === message.diagram);
                     if (entry) openSketch(entry);
                 }}
+                onEditBoard={editBoard}
                 expanded={transcriptExpanded}
                 onToggleExpanded={toggleTranscriptExpanded}
                 activity={brainActivity}

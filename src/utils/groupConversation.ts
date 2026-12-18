@@ -619,8 +619,10 @@ export class GroupConversation {
         sendRealtimeText(session.dc, [`[The user asks this again and wants a fresh answer, from what the conversation is now:]\n${text}`, documents].filter(Boolean).join("\n\n"), pictures);
     }
 
-    async sendText(text: string, shown = text, files: { meta: Attachment; ai: AiAttachment }[] = []) {
-        const target = addressedCharacter(text) ?? this.addressee;
+    /** context: told along with the text (e.g. the shared whiteboard), but not used to tell who is addressed. */
+    async sendText(typed: string, shown = typed, files: { meta: Attachment; ai: AiAttachment }[] = [], context = "") {
+        const target = addressedCharacter(typed) ?? this.addressee;
+        const text = context ? `${typed}\n\n${context}` : typed;
         const attachments = files.map((file) => file.ai);
         const metas = files.map((file) => file.meta);
         this.interruptAll();

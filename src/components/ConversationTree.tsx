@@ -9,6 +9,8 @@ import "./ConversationTree.css";
 // instead of landing at the bottom. Your own blocks are folded to their first words.
 
 const NODE_WIDTH = 300;
+/** A sketch is the shared whiteboard: it needs room to work on. */
+const BOARD_WIDTH = 680;
 const LAYOUT = { width: NODE_WIDTH, gapX: 44, gapY: 14, drop: 26 };
 const GHOST = "__branchPreview";
 /** While a character works (thinks, writes a file …): a node below the newest one says so. */
@@ -16,7 +18,7 @@ const WORK = "__working";
 
 export type TreeWork = { name: string; color?: string; text: string; since: number };
 const MIN_WIDTH = 220;
-const MAX_WIDTH = 900;
+const MAX_WIDTH = 1400;
 /** Empty room beyond the last nodes, so the view can be moved past them (and a preview below the last node is seen). */
 const ROOM = { right: 260, bottom: 360 };
 
@@ -89,7 +91,7 @@ export default function ConversationTree({
     const nodeRefs = useRef(new Map<string, HTMLDivElement>());
     // Nodes can be dragged wider by their right edge.
     const [resizing, setResizing] = useState<{ key: string; width: number } | null>(null);
-    const widthOf = (key: string) => resizing?.key === key ? resizing.width : tree.items.get(key)?.message.width ?? NODE_WIDTH;
+    const widthOf = (key: string) => resizing?.key === key ? resizing.width : tree.items.get(key)?.message.width ?? (tree.items.get(key)?.message.diagram ? BOARD_WIDTH : NODE_WIDTH);
     const layout = useMemo(() => layoutTree(tree, heights, { ...LAYOUT, placeLast: GHOST, widthOf }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [tree, heights, resizing]);
@@ -254,7 +256,7 @@ export default function ConversationTree({
             element.removeEventListener("pointermove", move);
             element.removeEventListener("pointerup", end);
             element.removeEventListener("pointercancel", end);
-            if (width !== startWidth) onResizeNode(key, width === NODE_WIDTH ? null : width);
+            if (width !== startWidth) onResizeNode(key, width === (tree.items.get(key)?.message.diagram ? BOARD_WIDTH : NODE_WIDTH) ? null : width);
             setResizing(null);
         };
         element.addEventListener("pointermove", move);
