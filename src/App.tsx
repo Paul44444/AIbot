@@ -7,7 +7,7 @@ import ConversationSidebar from "./components/ConversationSidebar";
 import type { ChatMessage } from "./data/exampleConversations";
 import type { TimelineEntry } from "./components/Timeline";
 import { FREE_CONVERSATION_TOPIC_ID } from "./data/topicTree";
-import { MessagesSquare, Network } from "lucide-react";
+import { House, MessagesSquare, Network } from "lucide-react";
 
 function App() {
     const chatRef = useRef<ChatHandle>(null);
@@ -78,6 +78,10 @@ function App() {
             >
                 <Network size={22} aria-hidden="true" />
             </button>
+
+            <a className="homeLink" href="https://home.aicloudmanufacturing.de/" target="_blank" rel="noopener" title="Personal website (opens in a new tab)">
+                <House size={14} aria-hidden="true" /> home.aicloudmanufacturing.de
+            </a>
 
             {showTopicGraph && (
                 <TopicGraph

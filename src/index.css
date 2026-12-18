@@ -3043,3 +3043,25 @@ button:focus-visible {
 @media (max-width: 700px) {
     .timeline { display: none; }
 }
+
+/* Back link to the personal main website; small, bottom right, out of the way of the room. */
+.homeLink {
+    position: fixed;
+    right: 14px;
+    bottom: 12px;
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(24, 30, 48, 0.72);
+    font-size: 12px;
+    text-decoration: none;
+    backdrop-filter: blur(6px);
+    transition: background 0.15s, color 0.15s;
+}
+.homeLink:hover,
+.homeLink:focus-visible { color: white; background: rgba(68, 136, 255, 0.9); }
+@media (max-width: 700px) { .homeLink { font-size: 11px; padding: 4px 8px; } }
