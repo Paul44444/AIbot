@@ -225,6 +225,8 @@ function ChatTranscript({
                             assistantName,
                             onOpenDiagram,
                             onEditBoard,
+                            wordHelp,
+                            onWordHelpOff,
                             expanded,
                             onToggleExpanded,
                             activity,
@@ -246,6 +248,9 @@ function ChatTranscript({
     onOpenDiagram: (message: Message) => void;
     /** A sketch on the shared whiteboard in the tree was changed by the user. */
     onEditBoard: (message: Message, spec: DiagramSpec) => void;
+    /** Off: hovering a word shows no word helper. */
+    wordHelp: boolean;
+    onWordHelpOff: () => void;
     /** Covers most of the screen (the menus around it stay visible); the group then works in professional mode. */
     expanded: boolean;
     onToggleExpanded: () => void;
@@ -274,6 +279,7 @@ function ChatTranscript({
     const lookupIdRef = useRef(0);
 
     useEffect(() => {
+        if (!wordHelp) return;
         const controller = new AbortController();
         const words = messages.flatMap((message) =>
             Array.from(wordSegmenter.segment(message.content))
@@ -282,11 +288,18 @@ function ChatTranscript({
         );
         void prefetchWordDictionary(words, controller.signal);
         return () => { controller.abort(); };
-    }, [messages]);
+    }, [messages, wordHelp]);
 
     useEffect(() => () => { lookupIdRef.current += 1; }, []);
 
+    useEffect(() => {
+        if (wordHelp) return;
+        lookupIdRef.current += 1;
+        setLookupWord(null);
+    }, [wordHelp]);
+
     const showWordInfo = (word: string, context: string) => {
+        if (!wordHelp) return;
         const lookupId = ++lookupIdRef.current;
         setLookupWord(word);
         setLookupError(false);
@@ -309,20 +322,9 @@ function ChatTranscript({
     });
     const renderContent = (msg: Message) => <>
         {msg.diagram && view === "tree" ? (
-            // In the tree the sketch is the shared whiteboard itself: edited right here, by everyone.
+            // In the tree the sketch's boxes are blocks of the conversation, edited right here by everyone.
             <Suspense fallback={<div className="transcriptSketch">{msg.content}</div>}>
-                <LazyDiagramPanel
-                    embedded
-                    diagram={{
-                        status: "ready",
-                        artistName: speakerOf(msg).name,
-                        artistColor: speakerOf(msg).color ?? USER_SKETCH_COLOR,
-                        request: "",
-                        spec: msg.diagram,
-                        key: msg.id,
-                    }}
-                    onSave={(spec) => onEditBoard(msg, spec)}
-                />
+                <LazyTreeBoard spec={msg.diagram} onChange={(spec) => onEditBoard(msg, spec)} />
             </Suspense>
         ) : msg.diagram ? (
             <button type="button" className="transcriptSketch" onClick={() => onOpenDiagram(msg)}>
@@ -413,9 +415,9 @@ function ChatTranscript({
                 )}
             </div>
 
-            {lookupWord && (
+            {lookupWord && wordHelp && (
                 <aside className="wordInfoBox" aria-live="polite">
-                    <small>WORD HELPER</small>
+                    <small className="wordInfoHead">WORD HELPER <button type="button" className="wordHelpOff" onClick={onWordHelpOff} title="Switch word help off (back on in the topic panel)">Turn off</button></small>
                     <strong>{lookupWord}</strong>
                     {!wordInfo && !lookupError && <span className="wordInfoLoading">Looking it up…</span>}
                     {lookupError && <span className="wordInfoError">Could not load this word.</span>}
@@ -459,6 +461,7 @@ const SPEECH_LANGUAGES: { code: string; name: string; english: string }[] = [
 const AUTO_LANGUAGE = "auto";
 const transcriptionLanguage = (code: string) => code === AUTO_LANGUAGE ? null : code;
 const SPEECH_LANGUAGE_KEY = "speechLanguage";
+const WORD_HELP_KEY = "wordHelp";
 
 /** The saved choice, else the browser's language (closer to what people speak than their location). */
 function initialSpeechLanguage() {
@@ -492,6 +495,8 @@ function LanguagePanel({
                            onTopicChange,
                            progress,
                            onResetProgress,
+                           wordHelp,
+                           onWordHelp,
                        }: {
     open: boolean;
     onClose: () => void;
@@ -504,6 +509,8 @@ function LanguagePanel({
     onTopicChange: (topic: string) => void;
     progress: any;
     onResetProgress: () => void;
+    wordHelp: boolean;
+    onWordHelp: (on: boolean) => void;
 }) {
     if (!open) return null;
 
@@ -671,6 +678,12 @@ function LanguagePanel({
                     </button>
                 ))}
             </div>
+
+            <h3 style={{ marginTop: 20, fontSize: "0.9rem" }}>Word help:</h3>
+            <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: "0.85rem", cursor: "pointer" }}>
+                <input type="checkbox" checked={wordHelp} onChange={(event) => onWordHelp(event.target.checked)} />
+                <span>Show the word helper on hovered words and the “Words you needed” translations after you speak</span>
+            </label>
 
             <h3 style={{ marginTop: 20, fontSize: "0.9rem" }}>Memory:</h3>
             <p style={{ margin: "0 0 8px", fontSize: "0.8rem", opacity: 0.8 }}>
@@ -1201,6 +1214,7 @@ type ChatProps = {
 
 const LazySceneView = lazy(() => import("./SceneView"));
 const LazyDiagramPanel = lazy(() => import("./DiagramPanel"));
+const LazyTreeBoard = lazy(() => import("./TreeBoard"));
 /** Sketches the user edited show up under "You" in this colour. */
 const USER_SKETCH_COLOR = "#9fc6ff";
 const LazyYouTubePanel = lazy(() => import("./YouTubePanel"));
@@ -1574,6 +1588,22 @@ export default function Chat({
     const [speechLanguage, setSpeechLanguage] = useState(initialSpeechLanguage);
     const speechLanguageRef = useRef(speechLanguage);
     const sentenceCountRef = useRef(sentenceCount);
+    // The word helper and "Words you needed" are for language learning; they can be switched off.
+    const [wordHelp, setWordHelp] = useState(() => {
+        try { return localStorage.getItem(WORD_HELP_KEY) !== "off"; } catch { return true; }
+    });
+    const wordHelpRef = useRef(wordHelp);
+    wordHelpRef.current = wordHelp;
+    const changeWordHelp = (on: boolean) => {
+        setWordHelp(on);
+        try { localStorage.setItem(WORD_HELP_KEY, on ? "on" : "off"); } catch { /* not kept */ }
+        if (!on) {
+            gapWordsRequestRef.current += 1;
+            setGapWords([]);
+            setGapWordsLoading(false);
+            setGapWordsError(false);
+        }
+    };
     const [gapWords, setGapWords] = useState<GapWord[]>([]);
     const [gapWordsLoading, setGapWordsLoading] = useState(false);
     const [gapWordsError, setGapWordsError] = useState(false);
@@ -1585,6 +1615,7 @@ export default function Chat({
 
     const detectGapWords = async (transcript: string) => {
         const normalized = transcript.trim();
+        if (!wordHelpRef.current) return;
         if (!normalized || normalized === lastGapTranscriptRef.current) return;
 
         lastGapTranscriptRef.current = normalized;
@@ -2926,6 +2957,8 @@ ${topicGuidance}
                     if (entry) openSketch(entry);
                 }}
                 onEditBoard={editBoard}
+                wordHelp={wordHelp}
+                onWordHelpOff={() => changeWordHelp(false)}
                 expanded={transcriptExpanded}
                 onToggleExpanded={toggleTranscriptExpanded}
                 activity={brainActivity}
@@ -2949,6 +2982,7 @@ ${topicGuidance}
                             <small>WORDS YOU NEEDED</small>
                             <strong>English → target language</strong>
                         </div>
+                        <button type="button" className="wordHelpOff" onClick={() => changeWordHelp(false)} title="Switch word help off (back on in the topic panel)">Turn off</button>
                         <button type="button" onClick={() => {
                             setGapWords([]);
                             setGapWordsError(false);
@@ -2993,6 +3027,8 @@ ${topicGuidance}
                 onTopicChange={handleTopicChange}
                 progress={progress}
                 onResetProgress={resetProgress}
+                wordHelp={wordHelp}
+                onWordHelp={changeWordHelp}
             />
 
             <ChatInput key={`input-${conversationVersion}`}

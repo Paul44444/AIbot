@@ -176,14 +176,17 @@ button:focus-visible {
         width 240ms cubic-bezier(0.2, 0.8, 0.2, 1), height 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
         max-height 240ms cubic-bezier(0.2, 0.8, 0.2, 1), padding 240ms ease, background-color 240ms ease;
 }
+/* Maximized: the whole window; the buttons along the edges stay on top of it. */
 .uiAnswer.isExpanded {
-    top: 112px;
-    bottom: 150px;
-    /* The width excludes the padding: 40px of margins plus 2 × 28px. */
-    width: calc(100vw - 96px);
-    max-height: calc(100dvh - 306px);
-    padding: 22px 28px;
-    background: rgba(40, 42, 54, 0.88);
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 100dvh;
+    padding: 84px 28px 150px;
+    border-radius: 0;
+    background: rgba(32, 34, 45, 0.97);
 }
 @media (prefers-reduced-motion: reduce) {
     .uiAnswer { transition: none; }
@@ -308,6 +311,26 @@ button:focus-visible {
 .gapWordsHeader small { color: #78b7ff; font-size: 10px; letter-spacing: 0.13em; }
 .gapWordsHeader strong { font-size: 15px; }
 .gapWordsHeader button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; color: #dbe5ff; background: rgba(255,255,255,0.09); font-size: 21px; line-height: 1; }
+.gapWordsHeader { align-items: center; }
+.gapWordsHeader > div { margin-right: auto; }
+/* Switches word help off (it is back on with the checkbox in the topic panel). */
+.gapWordsHeader button.wordHelpOff,
+.wordHelpOff {
+    width: auto;
+    height: auto;
+    padding: 3px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    color: #dbe5ff;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 11px;
+    letter-spacing: 0;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.gapWordsHeader button.wordHelpOff:hover,
+.wordHelpOff:hover { background: rgba(255, 255, 255, 0.16); color: white; }
+.wordInfoHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .gapWordRow { display: grid; grid-template-columns: minmax(70px, 0.8fr) minmax(80px, 1fr); gap: 3px 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.09); }
 .gapWordRow > span { color: #aebbe0; }
 .gapWordRow > strong { color: #fff; }
@@ -2897,7 +2920,7 @@ button:focus-visible {
 @media (max-width: 700px) {
     /* Clear of the column of buttons on the right edge. */
     .uiAnswer { right: 58px; }
-    .uiAnswer.isExpanded { top: 152px; width: auto; height: calc(100dvh - 350px); max-height: calc(100dvh - 350px); bottom: auto; padding: 14px; }
+    .uiAnswer.isExpanded { top: 0; left: 0; right: 0; width: auto; height: auto; max-height: 100dvh; bottom: 0; padding: 140px 14px 160px; }
     .uiAnswer.isExpanded .transcriptExpand { margin: -6px -6px 6px 10px; }
 }
 
@@ -2936,10 +2959,10 @@ button:focus-visible {
     font: 11px/1.3 system-ui, sans-serif;
 }
 /* Maximized, it runs down the panel's left edge (the panel leaves room for it). */
-.timeline.isExpanded { left: 30px; top: 128px; bottom: 166px; background: rgba(20, 23, 37, 0.35); }
+.timeline.isExpanded { left: 12px; top: 84px; bottom: 150px; background: rgba(20, 23, 37, 0.35); }
 @media (min-width: 701px) {
-    /* The width excludes the padding: 40px of margins, 116px on the left, 28px on the right. */
-    .uiAnswer.isExpanded { padding-left: 116px; width: calc(100vw - 184px); }
+    /* Room on the left for the time bar. */
+    .uiAnswer.isExpanded { padding-left: 100px; }
 }
 .timeline.isExpanded .tlTip { right: auto; left: 28px; }
 .tlTrack { position: absolute; top: 16px; bottom: 16px; left: 0; right: 0; }

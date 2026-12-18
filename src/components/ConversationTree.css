@@ -1,7 +1,7 @@
 /* The conversation as a tree of blocks (the transcript panel's tree view). */
 
 .uiAnswer.isTree { width: min(720px, calc(100vw - 40px)); overflow: auto; }
-.uiAnswer.isTree.isExpanded { width: calc(100vw - 96px); }
+.uiAnswer.isTree.isExpanded { right: 0; width: auto; }
 
 .convTree { position: relative; min-width: max-content; padding-bottom: 6px; white-space: normal; }
 .convTreeCanvas { position: relative; }
@@ -170,7 +170,7 @@
     body:has(.uiAnswer.isTree:not(.isExpanded)) .wordInfoBox { left: calc(20px + min(720px, 100vw - 40px) + 36px + 10px + 72px + 10px); }
     body:has(.uiAnswer.isTree:not(.isExpanded)):not(:has(.timeline)) .wordInfoBox { left: calc(20px + min(720px, 100vw - 40px) + 36px + 10px); }
     /* On the wide panel the helper goes to the top right corner. */
-    body:has(.uiAnswer.isExpanded) .wordInfoBox { left: auto; right: 24px; top: 112px; z-index: 31; }
+    body:has(.uiAnswer.isExpanded) .wordInfoBox { left: auto; right: 24px; top: 84px; z-index: 31; }
 }
 
 /* Hovering "Ask here": where the branch would appear. */

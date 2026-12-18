@@ -1,0 +1,158 @@
+/* A sketch in the conversation tree: its boxes are blocks on the conversation's canvas (src/components/TreeBoard.tsx). */
+
+/* The node holding a sketch has no frame of its own: only its head and the boxes show. */
+.convTreeNode.isBoard { padding: 0; border: 0; background: none; box-shadow: none; }
+.convTreeNode.isBoard > .convTreeHead {
+    display: inline-flex;
+    padding: 3px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 9px;
+    background: rgba(28, 31, 42, 0.82);
+}
+.convTreeNode.isBoard.isCurrent > .convTreeHead { border-color: rgba(120, 220, 160, 0.9); }
+
+.treeBoard { position: relative; margin-top: 4px; outline: none; white-space: normal; overflow: visible; }
+.treeBoard:focus-visible { outline: none; }
+
+.treeBoardTitle {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    max-width: 100%;
+    color: #f1f4ff;
+    font-size: 15px;
+    line-height: 26px;
+    white-space: nowrap;
+    cursor: text;
+}
+.treeBoardTitle span { color: rgba(255, 255, 255, 0.55); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+input.treeBoardTitle { width: 340px; padding: 2px 8px; border: 1px solid #7fb0ff; border-radius: 7px; background: rgba(20, 23, 37, 0.95); font: 600 15px system-ui, sans-serif; }
+
+.treeBoardGroup { position: absolute; box-sizing: border-box; border: 1.5px dashed; border-radius: 14px; pointer-events: none; }
+.treeBoardGroup > span { position: absolute; top: 4px; left: 12px; font-size: 12px; font-weight: 650; letter-spacing: 0.02em; white-space: nowrap; }
+
+.treeBoardEdges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.treeBoardEdge { fill: none; stroke: rgba(200, 214, 255, 0.7); stroke-width: 2; }
+.treeBoardEdge.isSelected { stroke: #7fb0ff; stroke-width: 2.5; }
+.treeBoardEdgeHit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.treeBoardEdgeLabel { pointer-events: all; cursor: text; }
+.treeBoardEdgeLabel rect { fill: rgba(24, 28, 40, 0.95); stroke: rgba(255, 255, 255, 0.16); }
+.treeBoardEdgeLabel text { fill: #d7e0f5; font: 500 11px system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+/* A box: a block like the conversation's own, with its colour as a stripe. */
+.treeBoardBox {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px 8px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 11px;
+    background: rgba(28, 31, 42, 0.94);
+    color: #f1f4ff;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.treeBoardBox::before {
+    content: "";
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: 0;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--box-color);
+}
+.treeBoardBox:hover { border-color: rgba(255, 255, 255, 0.3); }
+.treeBoardBox.isKey { border: 2px solid var(--box-color); }
+.treeBoardBox.isNote { border: 1.5px dashed #e3bd4f; background: rgba(60, 52, 28, 0.92); }
+.treeBoardBox.isNote::before { display: none; }
+.treeBoardBox.isSelected { border-color: #7fb0ff; box-shadow: 0 0 0 3px rgba(127, 176, 255, 0.3); }
+.treeBoardBox.isEditing { z-index: 3; width: auto !important; min-width: 220px; cursor: default; }
+.treeBoardIcon { flex: 0 0 auto; font-size: 17px; }
+.treeBoardText { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.treeBoardText strong { font-size: 14px; font-weight: 650; line-height: 18px; white-space: pre; }
+.treeBoardText small { color: rgba(225, 232, 250, 0.7); font-size: 12px; line-height: 15px; white-space: pre; }
+
+/* Drag from the dot to another box for an arrow. */
+.treeBoardDot {
+    position: absolute;
+    top: 50%;
+    right: -8px;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #3f7be0;
+    cursor: crosshair;
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.treeBoardBox:hover .treeBoardDot,
+.treeBoardBox.isSelected .treeBoardDot { opacity: 1; }
+
+.treeBoardNodeEdit { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.treeBoardNodeEdit input,
+.treeBoardNodeEdit textarea,
+input.treeBoardEdit {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 4px 7px;
+    border: 1px solid rgba(127, 176, 255, 0.6);
+    border-radius: 6px;
+    color: white;
+    background: rgba(14, 17, 28, 0.9);
+    font: 600 14px system-ui, sans-serif;
+}
+.treeBoardNodeEdit textarea { resize: vertical; font-weight: 400; font-size: 12px; }
+input.treeBoardEdit { position: absolute; z-index: 4; width: 160px; font-size: 12px; font-weight: 500; }
+
+.treeBoardTools {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 9px;
+    background: rgba(20, 23, 37, 0.96);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+}
+.treeBoardTools button {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #dbe5ff;
+    background: transparent;
+    cursor: pointer;
+}
+.treeBoardTools button:hover,
+.treeBoardTools button.isActive { border-color: rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.1); }
+.treeBoardTools .treeBoardSwatch { width: 16px; height: 16px; border-radius: 50%; }
+.treeBoardTools .treeBoardSwatch.isActive { box-shadow: 0 0 0 2px #fff; }
+
+.treeBoardTakeaway {
+    box-sizing: border-box;
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-left: 3px solid #ffd978;
+    border-radius: 6px;
+    background: rgba(28, 31, 42, 0.82);
+    font-size: 13px;
+    line-height: 1.4;
+}
+.treeBoardTakeaway strong { color: #ffd978; margin-right: 6px; }
