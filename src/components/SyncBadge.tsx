@@ -25,10 +25,11 @@ export default function SyncBadge({ compact = false }: { compact?: boolean }) {
         : status.state === "syncing" ? "Syncing…"
             : status.state === "needsPassword" ? "Sign in to sync all computers"
                 : status.state === "notConfigured" ? "Sync not set up yet"
-                    : status.state === "error" ? "Sync failed" : "Sync";
+                    : status.state === "error" ? "Sync failed"
+                        : status.state === "paused" ? "Sync paused · saved here" : "Sync";
     const title = status.state === "ok" ? `Last synced ${new Date(status.at).toLocaleTimeString(undefined, { timeStyle: "short" })}. Click to sync now.`
         : status.state === "notConfigured" ? `Missing on the server: ${status.missing.join(", ")}`
-            : status.state === "error" ? status.message : label;
+            : status.state === "error" || status.state === "paused" ? status.message : label;
 
     return (
         <div className="syncBadge">
@@ -36,7 +37,7 @@ export default function SyncBadge({ compact = false }: { compact?: boolean }) {
                 onClick={() => status.state === "needsPassword" ? setOpen((shown) => !shown) : void syncNow()}>
                 {status.state === "syncing" ? <LoaderCircle size={15} className="speechPreparingIcon" aria-hidden="true" />
                     : status.state === "ok" ? <Cloud size={15} aria-hidden="true" />
-                        : status.state === "error" ? <RefreshCw size={15} aria-hidden="true" />
+                        : status.state === "error" || status.state === "paused" ? <RefreshCw size={15} aria-hidden="true" />
                             : <CloudOff size={15} aria-hidden="true" />}
                 <span>{label}</span>
             </button>

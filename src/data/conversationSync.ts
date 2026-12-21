@@ -11,7 +11,13 @@ const INDEX_KEY = "remoteConversationIndex";
 const SENT_KEY = "conversationSyncSent";
 const STATUS_EVENT = "conversation-sync-status";
 const BATCH_BYTES = 1_500_000;
-const REFRESH_MS = 120_000;
+// The server's store counts every read and write against a monthly limit (on Vercel's free plan
+// it locks for 30 days past it), so this browser asks only every few minutes, and only "changed?"
+// unless it did; changes made here are collected for a while and sent together.
+const REFRESH_MS = 10 * 60_000;
+const SEND_DELAY_MS = 3 * 60_000;
+const CALENDAR_DELAY_MS = 4000;
+const LOCKED_PAUSE_MS = 60 * 60_000;
 
 export type RemoteMeta = {
     id: string;
@@ -31,7 +37,8 @@ export type SyncStatus =
     | { state: "ok"; at: number; total: number }
     | { state: "needsPassword"; wrong?: boolean }
     | { state: "notConfigured"; missing: string[] }
-    | { state: "error"; message: string };
+    | { state: "error"; message: string }
+    | { state: "paused"; message: string };
 
 let status: SyncStatus = { state: "idle" };
 export const syncStatus = () => status;
@@ -63,7 +70,20 @@ function markSent(conversations: StoredConversation[]) {
     localStorage.setItem(SENT_KEY, JSON.stringify(sent));
 }
 
-class SyncError extends Error {}
+class SyncError extends Error {
+    locked: boolean;
+    constructor(message: string, locked = false) {
+        super(message);
+        this.locked = locked;
+    }
+}
+
+const failedStatus = (error: unknown): SyncStatus => error instanceof SyncError && error.locked
+    ? { state: "paused", message: error.message }
+    : { state: "error", message: error instanceof Error ? error.message : "Sync failed" };
+
+/** Until when automatic syncing rests because the server's storage is locked. */
+let pausedUntil = 0;
 
 async function call<T>(op: string, payload: object = {}): Promise<T | null> {
     const response = await fetch("/api/brain", {
@@ -71,7 +91,7 @@ async function call<T>(op: string, payload: object = {}): Promise<T | null> {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ task: "sync", op, password: password(), ...payload }),
     });
-    const data = await response.json().catch(() => ({})) as { configured?: boolean; missing?: string[]; error?: string };
+    const data = await response.json().catch(() => ({})) as { configured?: boolean; missing?: string[]; error?: string; locked?: boolean };
     if (response.status === 401) {
         setStatus({ state: "needsPassword", wrong: Boolean(password()) });
         return null;
@@ -80,7 +100,9 @@ async function call<T>(op: string, payload: object = {}): Promise<T | null> {
         setStatus({ state: "notConfigured", missing: data.missing ?? [] });
         return null;
     }
-    if (!response.ok) throw new SyncError(data.error ?? `Sync failed (${response.status})`);
+    if (data.locked) pausedUntil = Date.now() + LOCKED_PAUSE_MS;
+    if (!response.ok) throw new SyncError(data.error ?? `Sync failed (${response.status})`, Boolean(data.locked));
+    pausedUntil = 0;
     return data as T;
 }
 
@@ -92,6 +114,9 @@ export function remoteOnly(): RemoteMeta[] {
     const local = new Set(loadStoredConversations().map((conversation) => conversation.id));
     return remoteIndex().filter((meta) => !local.has(meta.id));
 }
+
+/** The index as the server answered the last send (saves reading it again). */
+let indexAfterSend: RemoteMeta[] | null = null;
 
 /** Sends what changed here; null if that failed, otherwise whether anything was sent. */
 async function sendChanged(remote: Map<string, RemoteMeta> | null): Promise<boolean | null> {
@@ -108,8 +133,10 @@ async function sendChanged(remote: Map<string, RemoteMeta> | null): Promise<bool
     const flush = async () => {
         if (!batch.length) return true;
         sentAny = true;
-        const result = await call<{ saved: string[] }>("put", { conversations: batch });
+        const result = await call<{ saved: string[]; conversations?: RemoteMeta[] }>("put", { conversations: batch });
         if (!result) return false;
+        if (result.conversations) indexAfterSend = result.conversations;
+        lastIndex = null; // The index changed: read it whole next time.
         markSent(batch.filter((conversation) => result.saved.includes(conversation.id)));
         batch = [];
         bytes = 0;
@@ -149,22 +176,32 @@ async function sendCalendar(remote: CalendarEntry[]) {
     const changes = calendarChanges(remote);
     if (!changes.length) return;
     const result = await call<{ calendar: CalendarEntry[] }>("calendar", { entries: changes });
-    if (result) calendarOnServer = result.calendar;
-    if (result) mergeCalendar(result.calendar);
+    if (!result) return;
+    calendarOnServer = result.calendar;
+    lastIndex = null; // The index changed: read it whole next time.
+    mergeCalendar(result.calendar);
 }
 
 /** The server's calendar as last seen this visit (null: not yet). */
 let calendarOnServer: CalendarEntry[] | null = null;
 
+/** The index as last read this visit, with its version: asked again, the server only says whether it changed. */
+type IndexReply = { conversations: RemoteMeta[]; calendar?: CalendarEntry[]; etag?: string | null; unchanged?: boolean };
+let lastIndex: (IndexReply & { etag: string }) | null = null;
+
 let running: Promise<void> | null = null;
+let lastSyncAt = 0;
 
 /** Sends what changed here, then reads the index and updates local copies that are out of date. */
 export function syncNow(): Promise<void> {
     running ??= (async () => {
         setStatus({ state: "syncing" });
+        lastSyncAt = Date.now();
         try {
-            const index = await call<{ conversations: RemoteMeta[]; calendar?: CalendarEntry[] }>("index");
-            if (!index) return;
+            const reply = await call<IndexReply>("index", lastIndex ? { etag: lastIndex.etag } : {});
+            if (!reply) return;
+            const index = reply.unchanged && lastIndex ? lastIndex : reply;
+            lastIndex = index.etag ? { ...index, etag: index.etag } : null;
             let calendarError: unknown;
             try {
                 calendarOnServer = index.calendar ?? [];
@@ -175,6 +212,7 @@ export function syncNow(): Promise<void> {
                 calendarError = error;
             }
             const remote = new Map(index.conversations.map((meta) => [meta.id, meta]));
+            indexAfterSend = null;
             const sent = await sendChanged(remote);
             if (sent === null) return;
             // Local copies another computer has changed since.
@@ -183,8 +221,7 @@ export function syncNow(): Promise<void> {
                 .map((conversation) => conversation.id);
             const fresh = await fetchConversations(stale);
             if (fresh.length) keepFetched(fresh);
-            const latest = sent ? await call<{ conversations: RemoteMeta[] }>("index") : index;
-            const metas = latest?.conversations ?? index.conversations;
+            const metas = (sent && indexAfterSend) || index.conversations;
             localStorage.setItem(INDEX_KEY, JSON.stringify(metas));
             window.dispatchEvent(new Event("conversation-history-updated"));
             setStatus({ state: "ok", at: Date.now(), total: metas.length });
@@ -192,7 +229,7 @@ export function syncNow(): Promise<void> {
             if (calendarError) throw calendarError;
         } catch (error) {
             console.error("Conversation sync:", error);
-            setStatus({ state: "error", message: error instanceof Error ? error.message : "Sync failed" });
+            setStatus(failedStatus(error));
         } finally {
             running = null;
         }
@@ -323,26 +360,40 @@ export function startConversationSync() {
     started = true;
     let timer: number | undefined;
     const soon = () => {
-        if (status.state === "notConfigured" || status.state === "needsPassword") return;
+        if (status.state === "notConfigured" || status.state === "needsPassword" || Date.now() < pausedUntil) return;
         const sent = sentSignatures();
         if (!loadStoredConversations().some((conversation) => sent[conversation.id] !== signature(conversation))) return;
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => void syncNow(), 3000);
+        if (timer !== undefined) return; // Already waiting: sent together with what comes until then.
+        timer = window.setTimeout(() => {
+            timer = undefined;
+            void syncNow();
+        }, SEND_DELAY_MS);
     };
     window.addEventListener("conversation-history-updated", soon);
     let calendarTimer: number | undefined;
     onLocalCalendarChange(() => {
-        if (status.state === "notConfigured" || status.state === "needsPassword") return;
+        if (status.state === "notConfigured" || status.state === "needsPassword" || Date.now() < pausedUntil) return;
         window.clearTimeout(calendarTimer);
         calendarTimer = window.setTimeout(() => {
             if (!calendarOnServer) return void syncNow();
             sendCalendar(calendarOnServer).catch((error) => {
                 console.error("Calendar sync:", error);
-                setStatus({ state: "error", message: error instanceof Error ? error.message : "Sync failed" });
+                setStatus(failedStatus(error));
             });
-        }, 1000);
+        }, CALENDAR_DELAY_MS);
     });
-    window.setInterval(() => { if (document.visibilityState === "visible") void syncNow(); }, REFRESH_MS);
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void syncNow(); });
+    const automatic = () => Date.now() >= pausedUntil;
+    window.setInterval(() => { if (document.visibilityState === "visible" && automatic()) void syncNow(); }, REFRESH_MS);
+    document.addEventListener("visibilitychange", () => {
+        if (!automatic()) return;
+        if (document.visibilityState === "hidden") {
+            // Leaving the page: what is still waiting goes now.
+            if (timer !== undefined) {
+                window.clearTimeout(timer);
+                timer = undefined;
+                void syncNow();
+            }
+        } else if (Date.now() - lastSyncAt > 3 * 60_000) void syncNow();
+    });
     void syncNow();
 }

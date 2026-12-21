@@ -1,4 +1,4 @@
-import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, BlobStoreSuspendedError, get, head, put } from "@vercel/blob";
 import type { VercelResponse } from "@vercel/node";
 import { samePassword } from "./_usage.js";
 
@@ -67,17 +67,31 @@ function calendarEntry(raw: unknown): CalendarEntry | null {
     };
 }
 
-async function read<T>(pathname: string): Promise<{ value: T; etag: string } | null> {
-    // The ETag for conditional writes comes from head(), the one the SDK documents for ifMatch.
-    const info = await head(pathname).catch((error: unknown) => {
-        if (error instanceof BlobNotFoundError) return null;
-        throw error;
-    });
-    if (!info) return null;
+// Every head() and every uncached get() counts against the store's monthly operations
+// (on Hobby: 10,000 reads, 2,000 writes; past that the store is locked for 30 days),
+// so reads here are kept to what is needed.
+const headOf = (pathname: string) => head(pathname).catch((error: unknown) => {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
+});
+
+/** A blob's content, without its ETag (one operation). */
+async function readValue<T>(pathname: string): Promise<T | null> {
     const result = await get(pathname, { access: "private", useCache: false });
     if (!result?.stream) return null;
-    return { value: JSON.parse(await new Response(result.stream).text()) as T, etag: info.etag };
+    return JSON.parse(await new Response(result.stream).text()) as T;
 }
+
+async function read<T>(pathname: string, known?: { etag: string } | null): Promise<{ value: T; etag: string } | null> {
+    // The ETag for conditional writes comes from head(), the one the SDK documents for ifMatch.
+    const info = known ?? await headOf(pathname);
+    if (!info) return null;
+    const value = await readValue<T>(pathname);
+    return value === null ? null : { value, etag: info.etag };
+}
+
+/** The store is locked (usage limit reached) or refuses access. */
+const storeLocked = (error: unknown) => error instanceof BlobStoreSuspendedError || /suspended|403 Forbidden/i.test(String(error));
 
 function metaOf(conversation: Conversation): ConversationMeta {
     const messages = conversation.messages ?? [];
@@ -101,11 +115,12 @@ function metaOf(conversation: Conversation): ConversationMeta {
 }
 
 /** Changes the index; two computers saving at once retry instead of overwriting each other. */
-async function updateIndex(change: (index: Index) => void) {
+async function updateIndex(change: (index: Index) => void, first?: { value: Index; etag: string } | null) {
     for (let attempt = 0; attempt < 5; attempt++) {
         // The last attempt writes regardless: one person's computers rarely save at the same moment.
         const guarded = attempt < 4;
-        const current = await read<Index>(INDEX);
+        // The index just read by the caller saves reading it again on the first attempt.
+        const current = attempt === 0 && first !== undefined ? first : await read<Index>(INDEX);
         const index: Index = current?.value ?? { version: 1, conversations: {} };
         change(index);
         try {
@@ -139,8 +154,16 @@ export async function conversationSync(body: Record<string, unknown> | undefined
     try {
         const op = body?.op;
         if (op === "index") {
-            const index = await read<Index>(INDEX);
-            return res.status(200).json({ configured: true, conversations: Object.values(index?.value.conversations ?? {}), calendar: Object.values(index?.value.calendar ?? {}) });
+            // A browser that already has this version of the index gets only "unchanged" (one operation).
+            const info = await headOf(INDEX);
+            if (info && body?.etag === info.etag) return res.status(200).json({ configured: true, unchanged: true, etag: info.etag });
+            const index = info ? await read<Index>(INDEX, info) : null;
+            return res.status(200).json({
+                configured: true,
+                etag: info?.etag ?? null,
+                conversations: Object.values(index?.value.conversations ?? {}),
+                calendar: Object.values(index?.value.calendar ?? {}),
+            });
         }
         // Calendar changes from one computer; answers with the calendar of all of them.
         if (op === "calendar") {
@@ -158,7 +181,7 @@ export async function conversationSync(body: Record<string, unknown> | undefined
         }
         if (op === "get") {
             const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, MAX_IDS);
-            const found = await Promise.all(ids.map((id) => read<Conversation>(path(id)).then((entry) => entry?.value ?? null).catch(() => null)));
+            const found = await Promise.all(ids.map((id) => readValue<Conversation>(path(id)).catch(() => null)));
             return res.status(200).json({ configured: true, conversations: found.filter(Boolean) });
         }
         if (op === "put") {
@@ -167,7 +190,8 @@ export async function conversationSync(body: Record<string, unknown> | undefined
                     Boolean(conversation) && typeof (conversation as Conversation).id === "string" && ID.test((conversation as Conversation).id)
                     && Array.isArray((conversation as Conversation).messages))
                 .slice(0, MAX_IDS);
-            const known = (await read<Index>(INDEX))?.value.conversations ?? {};
+            const current = await read<Index>(INDEX);
+            const known = current?.value.conversations ?? {};
             // Last change wins: an older copy (from a computer that was offline) doesn't replace a newer one.
             const fresh = incoming.filter((conversation) => (Number(conversation.updatedAt) || 0) >= (known[conversation.id]?.updatedAt ?? 0));
             await Promise.all(fresh.map((conversation) => put(path(conversation.id), JSON.stringify(conversation), {
@@ -177,16 +201,16 @@ export async function conversationSync(body: Record<string, unknown> | undefined
                 allowOverwrite: true,
                 cacheControlMaxAge: 60,
             })));
-            if (fresh.length) {
-                await updateIndex((index) => {
-                    for (const conversation of fresh) {
-                        const meta = metaOf(conversation);
-                        if (meta.updatedAt >= (index.conversations[meta.id]?.updatedAt ?? 0)) index.conversations[meta.id] = meta;
-                    }
-                });
-            }
+            const updated = fresh.length ? await updateIndex((index) => {
+                for (const conversation of fresh) {
+                    const meta = metaOf(conversation);
+                    if (meta.updatedAt >= (index.conversations[meta.id]?.updatedAt ?? 0)) index.conversations[meta.id] = meta;
+                }
+            }, structuredClone(current)) : current?.value;
             return res.status(200).json({
                 configured: true,
+                // The index after this change, so the browser needn't read it again.
+                conversations: Object.values(updated?.conversations ?? {}),
                 saved: fresh.map((conversation) => conversation.id),
                 newerOnServer: incoming.filter((conversation) => !fresh.includes(conversation)).map((conversation) => conversation.id),
             });
@@ -235,6 +259,12 @@ export async function conversationSync(body: Record<string, unknown> | undefined
         return res.status(400).json({ error: "Unknown sync operation" });
     } catch (error) {
         console.error("Conversation sync failed:", error);
+        if (storeLocked(error)) {
+            return res.status(503).json({
+                locked: true,
+                error: "The server storage is paused (its free monthly limit was used up). Everything stays on this computer and is synced once the storage is back.",
+            });
+        }
         return res.status(500).json({ error: "The conversation store did not answer. Try again in a moment." });
     }
 }

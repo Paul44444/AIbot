@@ -18,6 +18,7 @@
 .syncBadgeButton.is-ok { border-color: rgba(120, 220, 160, 0.5); }
 .syncBadgeButton.is-needsPassword { border-color: rgba(255, 196, 120, 0.7); background: rgba(255, 196, 120, 0.15); }
 .syncBadgeButton.is-error { border-color: rgba(255, 120, 120, 0.7); }
+.syncBadgeButton.is-paused { border-color: rgba(255, 196, 90, 0.75); }
 .syncBadgeForm {
     position: absolute;
     top: calc(100% + 8px);
