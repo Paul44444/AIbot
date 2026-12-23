@@ -109,6 +109,12 @@ export default function WatchAlong({
     };
 
     const start = async (automatic = false) => {
+        // Sharing needs a click just before: without one, the next click asks (see below).
+        const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+        if (automatic && activation && !activation.isActive) {
+            setWaitingForClick(true);
+            return;
+        }
         setError(null);
         setStarting(true);
         try {
@@ -139,9 +145,12 @@ export default function WatchAlong({
         } catch (failure) {
             const name = (failure as Error).name;
             // Cancelling the share dialog is no error.
-            if (automatic) declined.current = true;
-            if (automatic && name === "InvalidStateError") setError("Click “Watch along” once so the friends can see the video (the browser wants a click first).");
-            else if (name !== "NotAllowedError" && name !== "AbortError") setError((failure as Error).message);
+            // No click just before (the browser wants one): asked again at the next click anywhere, also in the player.
+            if (automatic && name === "InvalidStateError") setWaitingForClick(true);
+            else {
+                if (automatic) declined.current = true;
+                if (name !== "NotAllowedError" && name !== "AbortError") setError((failure as Error).message);
+            }
         } finally {
             setStarting(false);
         }
@@ -152,12 +161,29 @@ export default function WatchAlong({
     // Started by itself when the video plays: the click that started it (on a video, or play in the player) lets
     // the page ask to share the tab right away. Declined once, it is not asked again until the page is reloaded.
     const declined = useRef(false);
+    const [waitingForClick, setWaitingForClick] = useState(false);
     const canShareTab = "userAgentData" in navigator && Boolean(navigator.mediaDevices?.getDisplayMedia);
     useEffect(() => {
-        if (!playing || !settings.auto || !canShareTab || session || starting || declined.current) return;
+        if (!playing || !settings.auto || !canShareTab || session || starting || declined.current || waitingForClick) return;
         void start(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [playing, settings.auto, session, starting]);
+    }, [playing, settings.auto, session, starting, waitingForClick]);
+    // A click anywhere counts, also in the YouTube player (the browser passes it on to this page): then ask.
+    useEffect(() => {
+        if (!waitingForClick || session || !settings.auto) return;
+        const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+        const ask = () => {
+            setWaitingForClick(false);
+            void start(true);
+        };
+        const timer = activation ? window.setInterval(() => { if (activation.isActive) ask(); }, 250) : 0;
+        window.addEventListener("pointerdown", ask, { capture: true, once: true });
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener("pointerdown", ask, { capture: true });
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [waitingForClick, session, settings.auto]);
     const reportSession = useRef(onSession);
     reportSession.current = onSession;
     useEffect(() => {
@@ -219,6 +245,12 @@ export default function WatchAlong({
                 </label>
             </div>
             {error && <p className="watchError" role="status">{error}</p>}
+            {!session && waitingForClick && settings.auto && (
+                <p className="watchNote" role="status">Click anywhere once (e.g. on the video) and share this tab: then the friends watch along.</p>
+            )}
+            {!session && !canShareTab && (
+                <p className="watchNote">In this browser the friends can only hear the video (through the microphone), not see it: in Chrome or Edge they watch along with picture and sound, by themselves.</p>
+            )}
             {session && seeing && <SeeingPanel status={seeing} videoTitle={videoTitle} playing={playing} />}
             {session && !session.viaMicrophone && (
                 <p className="watchNote">You can talk with the friends while the video plays: switch the microphone on (headphones work best).</p>
