@@ -742,7 +742,7 @@ export class GroupConversation {
         // The video's own transcript of the same moment arrives about as late as the microphone's.
         await new Promise((resolve) => window.setTimeout(resolve, 1200));
         if (this.signal.aborted || !this.watchTalk) return;
-        const video = this.videoHeard.slice(-6).map((line) => line.replace(/^\[[\d:]+\]\s*/, "")).join(" ");
+        const video = this.videoHeard.filter((line) => !line.includes("(on screen)")).slice(-6).map((line) => line.replace(/^\[[\d:]+\]\s*/, "")).join(" ");
         const saying = this.performance ? this.performance.pieces.map((piece) => piece.text).join(" ") : "";
         if (isEcho(text, `${video} ${saying}`)) return;
         const target = addressedCharacter(text) ?? heardBy;
@@ -787,6 +787,15 @@ export class GroupConversation {
         this.videoHeard.push(line);
         if (this.videoHeard.length > VIDEO_HEARD_KEPT) this.videoHeard.splice(0, this.videoHeard.length - VIDEO_HEARD_KEPT);
         for (const id of this.ready.keys()) this.inject(id, `[The video says] ${line}`);
+    }
+
+    /** Watching along: what the video model saw in the last few seconds; everyone knows it, a striking moment is also told now. */
+    noteVideoSeen(line: string, notable: boolean) {
+        if (!this.videoContext || this.patients) return;
+        this.videoHeard.push(line);
+        if (this.videoHeard.length > VIDEO_HEARD_KEPT) this.videoHeard.splice(0, this.videoHeard.length - VIDEO_HEARD_KEPT);
+        // Every few seconds into every voice session would fill them up: only what stands out goes there.
+        if (notable) for (const id of this.ready.keys()) this.inject(id, `[The video shows] ${line}`);
     }
 
     /** Watching along: a character says something about the moment the video is at. */
@@ -1600,7 +1609,7 @@ export class GroupConversation {
         const position = this.videoContext && !this.patients ? this.videoPosition?.() : null;
         if (position) input.push({ role: "developer", content: `[Video position] ${position}` });
         if (this.watchTalk) input.push({ role: "developer", content: WATCH_TALK_NOTE });
-        if (this.videoHeard.length) input.push({ role: "developer", content: `[What the video said so far while you watched together, the newest last]\n${this.videoHeard.join("\n")}` });
+        if (this.videoHeard.length) input.push({ role: "developer", content: `[What the video said so far while you watched together, the newest last; lines marked (on screen) are what was seen]\n${this.videoHeard.join("\n")}` });
         if (this.videoFrame) {
             input.push({ role: "user", content: [{ type: "input_text", text: "[The video on screen right now]" }, { type: "input_image", image_url: this.videoFrame, detail: "low" }] });
             this.videoFrame = null;

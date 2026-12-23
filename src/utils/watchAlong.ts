@@ -5,6 +5,9 @@
 // api/_watch.ts "gloss") and are told to the characters. From the shared picture a small still of the video is
 // taken now and then; with the latest lines a small model decides whether a friend would say something now
 // ("moment"), and only then does that character speak. Nothing reads the whole video ahead.
+// Seeing: the player's part of the shared picture is recorded with the sound in clips of a few seconds, which a
+// video model watches as a whole (api/_watch.ts "see"): movement, cuts, effects, not single stills. A watcher here
+// looks at every frame and the loudness; something sudden there sends that clip with more frames per second.
 
 import { CHARACTERS, type CharacterId } from "../data/characters";
 
@@ -42,6 +45,8 @@ export type WatchAlongOptions = {
     onLines: (lines: SubtitleLine[]) => void;
     onHeard: (line: string) => void;
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    /** What the video model saw in the last clip (a timestamped line), and whether it is worth a reaction. */
+    onSeen?: (line: string, notable: boolean) => void;
     onEnded: (reason: string | null) => void;
 };
 
@@ -83,7 +88,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     // heard through the microphone straight away (and no picture is asked for).
     const tabSound = "userAgentData" in navigator;
     const stream = tabSound ? await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 4 },
+        video: { frameRate: 15 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
         // Chrome: offer this very tab first; the video plays inside it.
         preferCurrentTab: true,
@@ -171,6 +176,161 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         lastThumb = thumb;
     }, 1500);
 
+    // Seeing: clips of the player (picture and sound), watched by a video model.
+    const CLIP_SECONDS = 5;
+    const CLIP_FPS = 12;
+    const seen: { at: number; text: string }[] = [];
+    const clipCanvas = document.createElement("canvas");
+    const clipContext = clipCanvas.getContext("2d");
+    const watcher = document.createElement("canvas");
+    watcher.width = 32;
+    watcher.height = 18;
+    const watcherContext = watcher.getContext("2d", { willReadFrequently: true });
+    const clipMime = typeof MediaRecorder === "undefined" ? undefined
+        : ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+    const clipTrack = stream.getVideoTracks()[0] && clipMime && clipContext ? clipCanvas.captureStream(CLIP_FPS).getVideoTracks()[0] : null;
+    let seeingOff = !clipTrack;
+    let watching = 0;
+    // The loudness, for sudden sounds (a bang, a scream).
+    let analyser: AnalyserNode | null = null;
+    let audioContext: AudioContext | null = null;
+    if (clipTrack) {
+        try {
+            audioContext = new AudioContext();
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 1024;
+            audioContext.createMediaStreamSource(new MediaStream([audioTrack])).connect(analyser);
+        } catch {
+            analyser = null;
+        }
+    }
+    const samples = new Float32Array(1024);
+    let previousPicture: Uint8ClampedArray | null = null;
+    let motionAverage = 0;
+    let loudAverage = 0;
+
+    type Segment = { recorder: MediaRecorder; chunks: Blob[]; from: number; startedAt: number; endedAt: number; sudden: number[] };
+    let segment: Segment | null = null;
+
+    const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).replace(/^data:.*?;base64,/, ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+
+    const watchClip = async (clip: Segment) => {
+        const seconds = (clip.endedAt - clip.startedAt) / 1000;
+        if (signal.aborted || seeingOff || seconds < 1.5 || !clip.chunks.length) return;
+        // Behind (slow answers): ordinary clips are skipped, sudden ones still go.
+        if (watching >= 2 && !clip.sudden.length) return;
+        watching += 1;
+        try {
+            const data = await toBase64(new Blob(clip.chunks, { type: clipMime?.split(";")[0] }));
+            const to = clip.from + seconds;
+            const result = await brain<{ what?: string; sound?: string; notable?: boolean; unavailable?: boolean }>({
+                task: "see",
+                clip: data,
+                mime: clipMime,
+                fps: clip.sudden.length ? 8 : 2,
+                video: options.video(),
+                from: clip.from,
+                to,
+                sudden: clip.sudden,
+                seen: seen.slice(-4).map((line) => `[${formatClock(line.at)}] ${line.text}`),
+                heard: lines.filter((line) => line.final && line.at >= clip.from - 10).slice(-6).map((line) => `[${formatClock(line.at)}] ${line.text}`),
+            }, signal);
+            if (result.unavailable) {
+                seeingOff = true;
+                return;
+            }
+            const what = (result.what ?? "").trim();
+            if (!what || signal.aborted) return;
+            const text = result.sound?.trim() ? `${what} (Sound: ${result.sound.trim()})` : what;
+            seen.push({ at: clip.from, text });
+            if (seen.length > 40) seen.splice(0, seen.length - 40);
+            options.onSeen?.(`[${formatClock(clip.from)}–${formatClock(to)}] (on screen) ${text}`, Boolean(result.notable));
+            if (result.notable) {
+                sceneChanged = true;
+                void maybeComment();
+            }
+        } catch {
+            // A clip not seen is no loss; the next one comes in a few seconds.
+        } finally {
+            watching -= 1;
+        }
+    };
+
+    const endSegment = () => {
+        const current = segment;
+        segment = null;
+        if (!current || current.recorder.state === "inactive") return;
+        current.endedAt = performance.now();
+        current.recorder.stop();
+    };
+
+    const startSegment = (from: number, source: { w: number; h: number }) => {
+        if (!clipTrack || !clipMime) return;
+        clipCanvas.width = 480;
+        clipCanvas.height = Math.max(2, Math.round(480 * source.h / source.w / 2) * 2);
+        const recorder = new MediaRecorder(new MediaStream([clipTrack, audioTrack]), {
+            mimeType: clipMime,
+            videoBitsPerSecond: 450_000,
+            audioBitsPerSecond: 48_000,
+        });
+        const current: Segment = { recorder, chunks: [], from, startedAt: performance.now(), endedAt: 0, sudden: [] };
+        recorder.ondataavailable = (event) => { if (event.data.size) current.chunks.push(event.data); };
+        recorder.onstop = () => void watchClip(current);
+        recorder.start();
+        segment = current;
+    };
+
+    const markSudden = (current: Segment) => {
+        const at = Math.round((performance.now() - current.startedAt) / 100) / 10;
+        const last = current.sudden[current.sudden.length - 1];
+        if (last === undefined || at - last > 0.7) current.sudden.push(at);
+    };
+
+    const clipTimer = window.setInterval(() => {
+        const source = sourceRect();
+        const playback = options.playback();
+        if (seeingOff || !source || !clipContext || !playback?.playing || options.commentary() === "off") {
+            endSegment();
+            previousPicture = null;
+            return;
+        }
+        // A jump in the video (seeking) starts a new clip.
+        if (segment && Math.abs(playback.seconds - (segment.from + (performance.now() - segment.startedAt) / 1000)) > 2) endSegment();
+        if (segment && performance.now() - segment.startedAt >= CLIP_SECONDS * 1000) endSegment();
+        if (!segment) startSegment(playback.seconds, source);
+        const current = segment;
+        if (!current) return;
+        clipContext.drawImage(screen, source.x, source.y, source.w, source.h, 0, 0, clipCanvas.width, clipCanvas.height);
+        // The watcher: how much the picture changed since the last frame, against how much it usually changes.
+        if (watcherContext) {
+            watcherContext.drawImage(clipCanvas, 0, 0, 32, 18);
+            const picture = watcherContext.getImageData(0, 0, 32, 18).data;
+            if (previousPicture) {
+                let difference = 0;
+                for (let index = 0; index < picture.length; index += 4) {
+                    difference += Math.abs(picture[index] - previousPicture[index]) + Math.abs(picture[index + 1] - previousPicture[index + 1]) + Math.abs(picture[index + 2] - previousPicture[index + 2]);
+                }
+                difference /= 32 * 18 * 3;
+                if (difference > 25 && difference > motionAverage * 3 + 8) markSudden(current);
+                motionAverage = motionAverage * 0.92 + difference * 0.08;
+            }
+            previousPicture = picture;
+        }
+        if (analyser && audioTrack.enabled) {
+            analyser.getFloatTimeDomainData(samples);
+            let sum = 0;
+            for (const sample of samples) sum += sample * sample;
+            const loudness = Math.sqrt(sum / samples.length);
+            if (loudness > 0.08 && loudness > loudAverage * 3) markSudden(current);
+            loudAverage = loudAverage * 0.97 + loudness * 0.03;
+        }
+    }, Math.round(1000 / CLIP_FPS));
+
     const maybeComment = async () => {
         const commentary = options.commentary();
         const now = performance.now() / 1000;
@@ -190,7 +350,10 @@ export async function startWatchAlong(options: WatchAlongOptions) {
                 friends: CHARACTERS.map(({ id, name, summary }) => ({ id, name, summary })),
                 addressee: options.addressee(),
                 video: options.video(),
-                heard: lines.filter((line) => line.final).slice(-20).map((line) => `[${formatClock(line.at)}] ${line.text}`),
+                heard: [
+                    ...lines.filter((line) => line.final).slice(-20).map((line) => ({ at: line.at, text: `[${formatClock(line.at)}] ${line.text}` })),
+                    ...seen.slice(-6).map((line) => ({ at: line.at, text: `[${formatClock(line.at)}] (on screen) ${line.text}` })),
+                ].sort((a, b) => a.at - b.at).map((line) => line.text),
                 frame: still,
                 sinceLast: Number.isFinite(lastComment) ? now - lastComment : undefined,
                 pace: commentary,
@@ -291,6 +454,9 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         abort.abort();
         window.clearInterval(sceneTimer);
         window.clearInterval(commentTimer);
+        window.clearInterval(clipTimer);
+        endSegment();
+        void audioContext?.close().catch(() => {});
         stream.getTracks().forEach((track) => track.stop());
         pc.close();
         screen.srcObject = null;

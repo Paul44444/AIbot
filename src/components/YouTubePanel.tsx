@@ -97,6 +97,7 @@ export default function YouTubePanel({
     onVideoChange,
     onPlayingChange,
     onHeard,
+    onSeen,
     onMoment,
     onWatchingChange,
     recentTalk,
@@ -113,6 +114,7 @@ export default function YouTubePanel({
     onPlayingChange: (playing: boolean) => void;
     /** Watching along: a line the video just said, and a moment a friend would comment on. */
     onHeard: (line: string) => void;
+    onSeen?: (line: string, notable: boolean) => void;
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
     /** Watching along: "tab" hears the video by itself (the microphone stays free for talking), "microphone" through it. */
     onWatchingChange: (mode: "tab" | "microphone" | null) => void;
@@ -299,6 +301,7 @@ export default function YouTubePanel({
                             addressee={addressee}
                             speaking={duck}
                             onHeard={onHeard}
+                            onSeen={onSeen}
                             onMoment={onMoment}
                             recentTalk={recentTalk}
                             onSession={(session) => {

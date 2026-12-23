@@ -66,6 +66,7 @@ export default function WatchAlong({
     addressee,
     speaking,
     onHeard,
+    onSeen,
     onMoment,
     onSession,
     recentTalk,
@@ -80,6 +81,7 @@ export default function WatchAlong({
     speaking: boolean;
     onHeard: (line: string) => void;
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    onSeen?: (line: string, notable: boolean) => void;
     /** Watching along started (with the tab's own sound, or through the microphone) or ended. */
     /** What the friends said lately. */
     recentTalk: () => string[];
@@ -91,8 +93,8 @@ export default function WatchAlong({
     const [error, setError] = useState<string | null>(null);
     const [lines, setLines] = useState<SubtitleLine[]>([]);
     // The session reads the newest values through this.
-    const live = useRef({ settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment, recentTalk });
-    live.current = { settings, videoTitle, addressee, playback, playerRect, onHeard, onMoment, recentTalk };
+    const live = useRef({ settings, videoTitle, addressee, playback, playerRect, onHeard, onSeen, onMoment, recentTalk });
+    live.current = { settings, videoTitle, addressee, playback, playerRect, onHeard, onSeen, onMoment, recentTalk };
 
     const change = (patch: Partial<Settings>) => {
         const next = { ...settings, ...patch };
@@ -117,6 +119,7 @@ export default function WatchAlong({
                 learning: () => live.current.settings.romanization || live.current.settings.translation,
                 onLines: setLines,
                 onHeard: (line) => live.current.onHeard(line),
+                onSeen: (line, notable) => live.current.onSeen?.(line, notable),
                 onMoment: (who, about, frame) => live.current.onMoment(who, about, frame),
                 onEnded: (reason) => {
                     setSession(null);

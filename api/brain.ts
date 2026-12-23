@@ -4,7 +4,7 @@ import { conversationSync } from "./_sync.js";
 import { CLAUDE_MODELS, streamClaude } from "./_claude.js";
 import { compileLatexInSandbox } from "./_sandbox.js";
 import { moodOf } from "./_mood.js";
-import { gloss, watchMoment } from "./_watch.js";
+import { gloss, watchMoment, watchSee } from "./_watch.js";
 
 // Writes a character's reply with a stronger text model than the realtime one,
 // for characters who need substance (reasoning, concrete ideas, web search).
@@ -348,6 +348,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (task === "mood") return moodOf(req.body, res);
     if (task === "gloss") return gloss(req.body, res);
     if (task === "moment") return watchMoment(req.body, res);
+    if (task === "see") return watchSee(req.body, res);
     const body = (req.body ?? {}) as Body;
     if (typeof body.instructions !== "string" || !Array.isArray(body.input)) {
         return res.status(400).send("Missing instructions/input");

@@ -39,6 +39,8 @@ const GLOSS_SCHEMA = {
 const MOMENT_PROMPT = `You watch a video together with a user and their AI friends, like friends on a sofa. You get the friends,
 what the video said lately (with timestamps; the newest last), maybe a small picture of what is on screen now, and how
 long ago a friend last said something about the video.
+Lines marked "(on screen)" describe what a video model saw in the last seconds (movement, effects, cuts); they count
+as much as what was said.
 Decide whether one friend would naturally say something right now: a funny, surprising, impressive, sad or
 questionable moment, a punchline, a new scene or topic, something a friend would know or have an opinion about, or a
 word or phrase worth pointing out to a language learner. How often to speak depends on what the user chose (below).
@@ -161,4 +163,113 @@ export async function watchMoment(body: MomentBody, res: VercelResponse) {
         console.error("Watch moment failed:", error);
         return res.status(502).json({ error: "Moment failed" });
     }
+}
+
+// task "see": a few seconds of the video itself, picture and sound, as a short clip recorded in the browser from
+// the shared tab. A video model (Gemini) watches it as a whole, frames in order, so it sees movement and sudden
+// things (an effect, a cut, a fall), not single stills. A clip with something sudden comes with more frames per
+// second. What it saw becomes a line the friends know, like what the video said.
+
+const SEE_MODEL = "gemini-3.5-flash-lite";
+const MAX_CLIP_BASE64 = 3_000_000;
+
+const SEE_PROMPT = `You watch a YouTube video together with a user and their AI friends, a few seconds at a time, and tell
+the friends what happens on screen, as a friend sitting next to them would notice it. You get the newest clip (picture
+and sound) and what you said about the clips before.
+- what: what happens in this clip, concretely and briefly (one or two short sentences): actions, movement, who or what
+  is shown, a cut to a new scene, text or numbers on screen, special effects, anything sudden (say when in the clip,
+  e.g. "at 3s"). Don't repeat what you already said about earlier clips; when nothing changed, say so in a few words.
+- sound: music, noises or effects worth knowing (a crash, a laugh track, a sudden silence), in a few words; empty if
+  nothing besides speech. Speech itself is written down elsewhere: don't transcribe it. Voices of the friends
+  commenting over the video may be heard: ignore them.
+- notable: true only when something in this clip is worth a reaction: surprising, funny, impressive, shocking,
+  beautiful, a special effect, a twist, a big moment.`;
+
+const SEE_SCHEMA = {
+    type: "OBJECT",
+    required: ["what", "sound", "notable"],
+    properties: {
+        what: { type: "STRING" },
+        sound: { type: "STRING" },
+        notable: { type: "BOOLEAN" },
+    },
+};
+
+type SeeBody = { clip?: unknown; mime?: unknown; fps?: unknown; video?: unknown; from?: unknown; to?: unknown; seen?: unknown; heard?: unknown; sudden?: unknown };
+
+async function gemini(parts: object[], generationConfig: object) {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${SEE_MODEL}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "", "Content-Type": "application/json" },
+        body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SEE_PROMPT }] },
+            contents: [{ role: "user", parts }],
+            generationConfig,
+        }),
+    });
+    const data = await response.json().catch(() => ({})) as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+        usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        error?: { message?: string };
+    };
+    if (!response.ok) throw new Error(`${response.status} ${data.error?.message ?? ""}`.slice(0, 500));
+    const text = (data.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? "").join("");
+    return { result: JSON.parse(text) as Record<string, unknown>, usage: data.usageMetadata };
+}
+
+export async function watchSee(body: SeeBody, res: VercelResponse) {
+    if (!process.env.GEMINI_API_KEY) return res.status(200).json({ unavailable: true });
+    const clipData = typeof body.clip === "string" && body.clip.length < MAX_CLIP_BASE64 && /^[A-Za-z0-9+/=]+$/.test(body.clip) ? body.clip : "";
+    if (!clipData) return res.status(400).json({ error: "No clip" });
+    const mime = clip(body.mime, 60).split(";")[0] === "video/mp4" ? "video/mp4" : "video/webm";
+    const fps = Math.min(12, Math.max(0.5, Number(body.fps) || 2));
+    const from = Number(body.from) || 0;
+    const to = Number(body.to) || from;
+    const seen = Array.isArray(body.seen) ? body.seen.slice(-4).map((line) => clip(line, 400)).filter(Boolean) : [];
+    const heard = Array.isArray(body.heard) ? body.heard.slice(-6).map((line) => clip(line, 300)).filter(Boolean) : [];
+    const sudden = Array.isArray(body.sudden) ? body.sudden.slice(0, 8).map(Number).filter(Number.isFinite) : [];
+    const text = [
+        `Video: ${clip(body.video, 300)}`,
+        `This clip: ${formatTime(from)} to ${formatTime(to)} of the video.`,
+        sudden.length ? `Something sudden (picture or sound) was detected at ${sudden.map((at) => `${at.toFixed(1)}s`).join(", ")} into the clip: look closely there.` : "",
+        seen.length ? `What you said about the clips before (the newest last):\n${seen.join("\n")}` : "",
+        heard.length ? `What the video said lately:\n${heard.join("\n")}` : "",
+    ].filter(Boolean).join("\n\n");
+    const parts = [
+        { inline_data: { mime_type: mime, data: clipData }, video_metadata: { fps } },
+        { text },
+    ];
+    const config = {
+        responseMimeType: "application/json",
+        responseSchema: SEE_SCHEMA,
+        maxOutputTokens: 400,
+        mediaResolution: "MEDIA_RESOLUTION_LOW",
+        thinkingConfig: { thinkingLevel: "minimal" },
+    };
+    try {
+        let answer;
+        try {
+            answer = await gemini(parts, config);
+        } catch (error) {
+            // A setting this model doesn't take: once more with only the essentials.
+            if (!/^400 /.test(String((error as Error).message))) throw error;
+            console.warn("Gemini refused a setting, retrying plainly:", (error as Error).message);
+            answer = await gemini(parts, { responseMimeType: "application/json", responseSchema: SEE_SCHEMA, maxOutputTokens: 400 });
+        }
+        const { result, usage } = answer;
+        return res.status(200).json({
+            what: clip(result.what, 600),
+            sound: clip(result.sound, 200),
+            notable: Boolean(result.notable),
+            tokens: (usage?.promptTokenCount ?? 0) + (usage?.candidatesTokenCount ?? 0),
+        });
+    } catch (error) {
+        console.error("Watch see failed:", error);
+        return res.status(502).json({ error: String((error as Error).message ?? error).slice(0, 300) });
+    }
+}
+
+function formatTime(seconds: number) {
+    const total = Math.max(0, Math.floor(seconds));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }

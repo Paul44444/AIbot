@@ -2798,6 +2798,7 @@ ${topicGuidance}
                         micPaused={microphoneEnabled && videoPlaying && !talkAlong}
                         addressee={addressee}
                         onHeard={(line) => groupRef.current?.noteVideoHeard(line)}
+                        onSeen={(line, notable) => groupRef.current?.noteVideoSeen(line, notable)}
                         onMoment={(who, about, frame) => void ensureGroup().commentOnVideo(who, about, frame).catch((error) => console.error("Video comment failed:", error))}
                         onClose={() => {
                             setYoutubeOpen(false);
