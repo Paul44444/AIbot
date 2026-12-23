@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
-import { startWatchAlong, type Commentary, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
+import { formatClock, startWatchAlong, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { lookupWordInfo, type WordInfo } from "../utils/wordLookup";
 
 // Under the YouTube player: "Watch along" lets the characters watch live (see utils/watchAlong), with
@@ -97,6 +97,7 @@ export default function WatchAlong({
     const [starting, setStarting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [lines, setLines] = useState<SubtitleLine[]>([]);
+    const [seeing, setSeeing] = useState<SeeingStatus | null>(null);
     // The session reads the newest values through this.
     const live = useRef({ settings, videoTitle, addressee, playback, playerRect, onHeard, onSeen, onMoment, recentTalk });
     live.current = { settings, videoTitle, addressee, playback, playerRect, onHeard, onSeen, onMoment, recentTalk };
@@ -123,11 +124,13 @@ export default function WatchAlong({
                 addressee: () => live.current.addressee,
                 learning: () => live.current.settings.romanization || live.current.settings.translation,
                 onLines: setLines,
+                onSeeing: setSeeing,
                 onHeard: (line) => live.current.onHeard(line),
                 onSeen: (line, notable) => live.current.onSeen?.(line, notable),
                 onMoment: (who, about, frame) => live.current.onMoment(who, about, frame),
                 onEnded: (reason) => {
                     setSession(null);
+                    setSeeing(null);
                     if (reason) setError(reason);
                 },
             });
@@ -216,6 +219,7 @@ export default function WatchAlong({
                 </label>
             </div>
             {error && <p className="watchError" role="status">{error}</p>}
+            {session && seeing && <SeeingPanel status={seeing} videoTitle={videoTitle} playing={playing} />}
             {session && !session.viaMicrophone && (
                 <p className="watchNote">You can talk with the friends while the video plays: switch the microphone on (headphones work best).</p>
             )}
@@ -242,6 +246,48 @@ export default function WatchAlong({
                     ))}
                 </div>,
                 subtitleHost,
+            )}
+        </div>
+    );
+}
+
+/** What the friends get of the video: picture and sound, which video, which stretches they have seen. */
+function SeeingPanel({ status, videoTitle, playing }: { status: SeeingStatus; videoTitle: string; playing: boolean }) {
+    const [all, setAll] = useState(false);
+    const clips = status.clips.slice().reverse();
+    const shown = all ? clips : clips.slice(0, 3);
+    const picture = status.picture === "on" ? "Picture ✓" : status.picture === "unavailable" ? "Picture ✗ (Gemini not set up)" : "Picture ✗ (only sound; use Chrome)";
+    const sound = status.sound === "tab" ? "Sound ✓ (tab)" : "Sound ✓ (microphone)";
+    const now = status.recordingFrom !== null ? `watching ${formatClock(status.recordingFrom)}–…`
+        : playing ? "starting…" : "paused";
+    return (
+        <div className="watchSeeing" aria-live="off">
+            <div className="watchSeeingHead">
+                <span className={`watchSeeingDot${status.recordingFrom !== null ? " isLive" : ""}`} aria-hidden="true" />
+                <span className={status.picture === "on" ? "isOk" : "isOff"}>{picture}</span>
+                <span className="isOk">{sound}</span>
+                <span className="watchSeeingNow">{now}{status.watching > 0 ? ` · ${status.watching} clip${status.watching > 1 ? "s" : ""} with Gemini` : ""}</span>
+            </div>
+            <div className="watchSeeingTitle" title={videoTitle}>Video: {videoTitle}</div>
+            {status.error && <div className="watchSeeingError">{status.error}</div>}
+            {shown.length > 0 && (
+                <ol className="watchSeeingClips">
+                    {shown.map((clip) => (
+                        <li key={`${clip.video}-${clip.from}`} className={clip.notable ? "isNotable" : undefined}>
+                            <span className="watchSeeingTime">{formatClock(clip.from)}–{formatClock(clip.to)}</span>
+                            {clip.sudden && <span className="watchSeeingTag" title="A sudden change was noticed: watched with more frames">⚡</span>}
+                            <span className="watchSeeingWhat">
+                                {clip.video !== videoTitle && <em>{clip.video}: </em>}
+                                {clip.what}{clip.sound ? <span className="watchSeeingSound"> · Sound: {clip.sound}</span> : null}
+                            </span>
+                        </li>
+                    ))}
+                </ol>
+            )}
+            {clips.length > 3 && (
+                <button type="button" className="watchSeeingMore" onClick={() => setAll((open) => !open)}>
+                    {all ? "Fewer" : `All ${clips.length} seen stretches`}
+                </button>
             )}
         </div>
     );

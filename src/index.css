@@ -3111,3 +3111,23 @@ button:focus-visible {
 }
 .openAiDownNote strong { color: #ffd59a; }
 .openAiDownNote button { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; color: inherit; background: rgba(255, 255, 255, 0.1); font-size: 17px; line-height: 1; cursor: pointer; }
+
+/* Watching along: what the friends get of the video (picture, sound, the stretches seen). */
+.watchSeeing { margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); font-size: 12px; line-height: 1.4; color: #dfe3ee; }
+.watchSeeingHead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.watchSeeingHead .isOk { color: #9be3a6; }
+.watchSeeingHead .isOff { color: #ffb38a; }
+.watchSeeingNow { color: #b9c0d4; }
+.watchSeeingDot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
+.watchSeeingDot.isLive { background: #ff5c5c; box-shadow: 0 0 0 3px rgba(255, 92, 92, 0.25); }
+.watchSeeingTitle { margin-top: 3px; color: #b9c0d4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.watchSeeingError { margin-top: 3px; color: #ffb38a; }
+.watchSeeingClips { list-style: none; margin: 5px 0 0; padding: 0; display: grid; gap: 3px; }
+.watchSeeingClips li { display: flex; gap: 6px; }
+.watchSeeingClips li.isNotable .watchSeeingWhat { color: #fff; }
+.watchSeeingTime { flex: none; font-variant-numeric: tabular-nums; color: #8fb8ff; }
+.watchSeeingTag { flex: none; }
+.watchSeeingWhat { color: #cfd4e2; }
+.watchSeeingWhat em { color: #b9c0d4; }
+.watchSeeingSound { color: #a9b0c2; }
+.watchSeeingMore { margin-top: 4px; padding: 0; border: 0; background: none; color: #8fb8ff; font-size: 12px; cursor: pointer; }

@@ -22,6 +22,24 @@ export type SubtitleLine = {
     translation?: string;
 };
 
+/** A few seconds of the video that the video model watched, and what it saw. */
+export type SeenClip = { from: number; to: number; video: string; what: string; sound: string; notable: boolean; sudden: boolean };
+
+/** What the friends get of the video right now, for the panel under the player. */
+export type SeeingStatus = {
+    /** The picture: watched by the video model, not shared (sound only), or the model isn't set up on the server. */
+    picture: "on" | "none" | "unavailable";
+    sound: "tab" | "microphone";
+    /** Where the clip being recorded now started (video seconds), or null (paused, or not recording). */
+    recordingFrom: number | null;
+    /** Clips with the video model right now. */
+    watching: number;
+    /** The latest clips seen, the newest last. */
+    clips: SeenClip[];
+    /** The last clip that could not be watched, and why (cleared by the next one that could). */
+    error: string | null;
+};
+
 export type Commentary = "off" | "sometimes" | "often" | "very_often";
 
 export type WatchAlongOptions = {
@@ -47,6 +65,7 @@ export type WatchAlongOptions = {
     onMoment: (who: CharacterId, about: string, frame: string | null) => void;
     /** What the video model saw in the last clip (a timestamped line), and whether it is worth a reaction. */
     onSeen?: (line: string, notable: boolean) => void;
+    onSeeing?: (status: SeeingStatus) => void;
     onEnded: (reason: string | null) => void;
 };
 
@@ -191,6 +210,17 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     const clipTrack = stream.getVideoTracks()[0] && clipMime && clipContext ? clipCanvas.captureStream(CLIP_FPS).getVideoTracks()[0] : null;
     let seeingOff = !clipTrack;
     let watching = 0;
+    let unavailable = false;
+    let seeError: string | null = null;
+    const seenClips: SeenClip[] = [];
+    const report = () => options.onSeeing?.({
+        picture: unavailable ? "unavailable" : clipTrack ? "on" : "none",
+        sound: viaMicrophone ? "microphone" : "tab",
+        recordingFrom: segment?.from ?? null,
+        watching,
+        clips: seenClips.slice(),
+        error: seeError,
+    });
     // The loudness, for sudden sounds (a bang, a scream).
     let analyser: AnalyserNode | null = null;
     let audioContext: AudioContext | null = null;
@@ -225,6 +255,8 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         // Behind (slow answers): ordinary clips are skipped, sudden ones still go.
         if (watching >= 2 && !clip.sudden.length) return;
         watching += 1;
+        report();
+        const video = options.video();
         try {
             const data = await toBase64(new Blob(clip.chunks, { type: clipMime?.split(";")[0] }));
             const to = clip.from + seconds;
@@ -233,7 +265,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
                 clip: data,
                 mime: clipMime,
                 fps: clip.sudden.length ? 8 : 2,
-                video: options.video(),
+                video,
                 from: clip.from,
                 to,
                 sudden: clip.sudden,
@@ -242,6 +274,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
             }, signal);
             if (result.unavailable) {
                 seeingOff = true;
+                unavailable = true;
                 return;
             }
             const what = (result.what ?? "").trim();
@@ -249,15 +282,20 @@ export async function startWatchAlong(options: WatchAlongOptions) {
             const text = result.sound?.trim() ? `${what} (Sound: ${result.sound.trim()})` : what;
             seen.push({ at: clip.from, text });
             if (seen.length > 40) seen.splice(0, seen.length - 40);
+            seenClips.push({ from: clip.from, to, video, what, sound: result.sound?.trim() ?? "", notable: Boolean(result.notable), sudden: clip.sudden.length > 0 });
+            if (seenClips.length > 30) seenClips.splice(0, seenClips.length - 30);
+            seeError = null;
             options.onSeen?.(`[${formatClock(clip.from)}–${formatClock(to)}] (on screen) ${text}`, Boolean(result.notable));
             if (result.notable) {
                 sceneChanged = true;
                 void maybeComment();
             }
-        } catch {
+        } catch (error) {
             // A clip not seen is no loss; the next one comes in a few seconds.
+            if (!signal.aborted) seeError = `${formatClock(clip.from)}–${formatClock(clip.from + seconds)} could not be watched (${error instanceof Error ? error.message : "error"})`;
         } finally {
             watching -= 1;
+            if (!signal.aborted) report();
         }
     };
 
@@ -267,6 +305,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         if (!current || current.recorder.state === "inactive") return;
         current.endedAt = performance.now();
         current.recorder.stop();
+        if (!signal.aborted) report();
     };
 
     const startSegment = (from: number, source: { w: number; h: number }) => {
@@ -283,6 +322,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         recorder.onstop = () => void watchClip(current);
         recorder.start();
         segment = current;
+        report();
     };
 
     const markSudden = (current: Segment) => {
@@ -467,6 +507,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     stream.getVideoTracks()[0]?.addEventListener("ended", () => stop(null));
     // Scenes without words, and quiet stretches, can be worth a comment too (maybeComment decides).
     commentTimer = window.setInterval(() => void maybeComment(), 3000);
+    report();
 
     try {
         const offer = await pc.createOffer();
