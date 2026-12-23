@@ -271,6 +271,8 @@ export class GroupConversation {
     private speed = 1;
     /** Sound off: replies only as text, nothing is spoken or generated as audio. */
     private muted = false;
+    /** Replies (by their run) whose voice the user skipped: their text is still written, without a voice. */
+    private silenced = new WeakSet<AbortController>();
     /** Casual hangout or professional work session (see ConversationMode). */
     private mode: ConversationMode = "casual";
     /** Patient mode: every character plays a patient for a medical student to interview (see patients.ts). */
@@ -1037,6 +1039,22 @@ export class GroupConversation {
         this.callbacks.onReplyStopped(id);
     }
 
+    /**
+     * The user skips the voice of the reply being spoken (or about to be): it is silent at once. A reply written by
+     * the character's own model is still written to the end, only without its voice; a live voice reply ends there.
+     * The next reply speaks again.
+     */
+    skipVoice() {
+        const id = this.voicing ?? this.speaking ?? this.thinkingId;
+        if (!id) return;
+        const run = this.thinking.get(id);
+        if (run) this.silenced.add(run);
+        if (this.voicing) this.stopVoice();
+        // A live voice (the realtime session speaking itself) can't go on silently: it ends here.
+        if (!this.hasBrain(id) && !this.expressiveVoice(id) && (this.replies.has(id) || this.speaking === id)) this.stop(id);
+        if (this.speaking) this.setSpeaking(null);
+    }
+
     /** Only one voice at a time: whoever starts talking cuts off the others. */
     private interruptAll(except?: CharacterId) {
         this.directorRun += 1;
@@ -1439,7 +1457,7 @@ export class GroupConversation {
         let unspoken = "";
         let spokeWords = false;
         const speak = (piece: string, sound = false) => {
-            if (this.muted) return;
+            if (this.muted || this.silenced.has(controller)) return;
             if (!this.performance || this.performance.id !== id) this.startPerformance(id);
             this.addPiece(piece, sound);
             if (!sound) spokeWords = true;

@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
 import { recall, searchHistory } from "../utils/historySearch";
-import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
+import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, SkipForward, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
@@ -2630,6 +2630,15 @@ ${topicGuidance}
 
     useEffect(() => subscribeSpeechPlayback(setSpeechPlaybackState), []);
 
+    /** The voice of the answer being spoken stops now; you can talk right away, the next answer speaks again. */
+    const skipVoice = () => {
+        groupRef.current?.skipVoice();
+        cancelSpeech();
+        setRealtimeSpeaking(false);
+        setSpeechPreparing(false);
+        setSpeechPlaybackState("idle");
+    };
+
     const toggleSpeechPlayback = () => {
         const realtimeAudio = groupRef.current?.speakingAudio();
         // A realtime stream, or an expressive voice playing a file.
@@ -2930,6 +2939,16 @@ ${topicGuidance}
                     ) : (
                         <Play size={19} fill="currentColor" />
                     )}
+                </button>
+                <button
+                    className="speechPlaybackButton"
+                    type="button"
+                    onClick={skipVoice}
+                    disabled={soundOff || (speechPlaybackState === "idle" && !speechPreparing && !thinkingId)}
+                    aria-label="Skip the voice of this answer"
+                    title="Skip the voice: the answer is silent from here (its text is still written), the next one speaks again"
+                >
+                    <SkipForward size={19} fill="currentColor" />
                 </button>
                 <button
                     className="speechPlaybackButton soundToggle"
