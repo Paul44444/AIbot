@@ -21,9 +21,11 @@ type Settings = {
     romanization: boolean;
     translation: boolean;
     commentary: Commentary;
+    /** Start watching along by itself when a video starts playing (Chrome asks once to share the tab). */
+    auto: boolean;
 };
 const SETTINGS_KEY = "watchAlong";
-const DEFAULTS: Settings = { language: "", target: "English", original: true, romanization: true, translation: true, commentary: "sometimes" };
+const DEFAULTS: Settings = { language: "", target: "English", original: true, romanization: true, translation: true, commentary: "sometimes", auto: true };
 
 function loadSettings(): Settings {
     try {
@@ -63,6 +65,7 @@ export default function WatchAlong({
     subtitleHost,
     playback,
     playerRect,
+    playing,
     addressee,
     speaking,
     onHeard,
@@ -76,6 +79,8 @@ export default function WatchAlong({
     subtitleHost: HTMLElement | null;
     playback: () => { seconds: number; playing: boolean } | null;
     playerRect: () => DOMRect | null;
+    /** The video plays right now. */
+    playing: boolean;
     addressee: CharacterId;
     /** A character is talking (their voice is in this tab too and must not be written down). */
     speaking: boolean;
@@ -102,7 +107,7 @@ export default function WatchAlong({
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
     };
 
-    const start = async () => {
+    const start = async (automatic = false) => {
         setError(null);
         setStarting(true);
         try {
@@ -131,13 +136,25 @@ export default function WatchAlong({
         } catch (failure) {
             const name = (failure as Error).name;
             // Cancelling the share dialog is no error.
-            if (name !== "NotAllowedError" && name !== "AbortError") setError((failure as Error).message);
+            if (automatic) declined.current = true;
+            if (automatic && name === "InvalidStateError") setError("Click “Watch along” once so the friends can see the video (the browser wants a click first).");
+            else if (name !== "NotAllowedError" && name !== "AbortError") setError((failure as Error).message);
         } finally {
             setStarting(false);
         }
     };
 
     useEffect(() => { session?.setListening(!speaking); }, [session, speaking]);
+
+    // Started by itself when the video plays: the click that started it (on a video, or play in the player) lets
+    // the page ask to share the tab right away. Declined once, it is not asked again until the page is reloaded.
+    const declined = useRef(false);
+    const canShareTab = "userAgentData" in navigator && Boolean(navigator.mediaDevices?.getDisplayMedia);
+    useEffect(() => {
+        if (!playing || !settings.auto || !canShareTab || session || starting || declined.current) return;
+        void start(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [playing, settings.auto, session, starting]);
     const reportSession = useRef(onSession);
     reportSession.current = onSession;
     useEffect(() => {
@@ -184,6 +201,10 @@ export default function WatchAlong({
                         </button>
                     ))}
                 </span>
+                <label className="watchAuto" title="Watching along starts by itself when a video plays">
+                    <input type="checkbox" checked={settings.auto} onChange={(event) => change({ auto: event.target.checked })} />
+                    Always
+                </label>
                 <label>
                     Comments
                     <select value={settings.commentary} onChange={(event) => change({ commentary: event.target.value as Commentary })}>

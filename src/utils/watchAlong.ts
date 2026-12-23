@@ -294,7 +294,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     const clipTimer = window.setInterval(() => {
         const source = sourceRect();
         const playback = options.playback();
-        if (seeingOff || !source || !clipContext || !playback?.playing || options.commentary() === "off") {
+        if (seeingOff || !source || !clipContext || !playback?.playing) {
             endSegment();
             previousPicture = null;
             return;

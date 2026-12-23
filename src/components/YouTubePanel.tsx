@@ -133,6 +133,7 @@ export default function YouTubePanel({
     const playerElement = useRef<HTMLDivElement>(null);
     const [subtitleHost, setSubtitleHost] = useState<HTMLDivElement | null>(null);
     const player = useRef<YTPlayer | null>(null);
+    const [playing, setPlaying] = useState(false);
     const callbacks = useRef({ onPlayingChange, onWatchingChange });
     callbacks.current = { onPlayingChange, onWatchingChange };
     const still = useRef<(() => string | null) | null>(null);
@@ -231,7 +232,10 @@ export default function YouTubePanel({
                 videoId: video.id,
                 playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
                 events: {
-                    onStateChange: (event: { data: number }) => callbacks.current.onPlayingChange(event.data === YT.PlayerState.PLAYING),
+                    onStateChange: (event: { data: number }) => {
+                        setPlaying(event.data === YT.PlayerState.PLAYING);
+                        callbacks.current.onPlayingChange(event.data === YT.PlayerState.PLAYING);
+                    },
                 },
             });
         });
@@ -298,6 +302,7 @@ export default function YouTubePanel({
                             subtitleHost={subtitleHost}
                             playback={() => player.current ? { seconds: player.current.getCurrentTime(), playing: player.current.getPlayerState() === 1 } : null}
                             playerRect={() => playerElement.current?.parentElement?.getBoundingClientRect() ?? null}
+                            playing={playing}
                             addressee={addressee}
                             speaking={duck}
                             onHeard={onHeard}
