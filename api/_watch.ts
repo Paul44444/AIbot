@@ -231,7 +231,7 @@ export async function watchSee(body: SeeBody, res: VercelResponse) {
     const text = [
         `Video: ${clip(body.video, 300)}`,
         `This clip: ${formatTime(from)} to ${formatTime(to)} of the video.`,
-        sudden.length ? `Something sudden (picture or sound) was detected at ${sudden.map((at) => `${at.toFixed(1)}s`).join(", ")} into the clip: look closely there.` : "",
+        sudden.length ? `A simple detector noticed a sudden change at ${sudden.map((at) => `${at.toFixed(1)}s`).join(", ")} into the clip, in the picture or only in the sound (it can't tell which): look and listen closely there, and describe only what is really there.` : "",
         seen.length ? `What you said about the clips before (the newest last):\n${seen.join("\n")}` : "",
         heard.length ? `What the video said lately:\n${heard.join("\n")}` : "",
     ].filter(Boolean).join("\n\n");
