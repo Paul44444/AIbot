@@ -102,11 +102,19 @@ function transcriptionSettings(language: string) {
     return { model: "gpt-4o-transcribe", language, ...(language === "zh" ? { prompt: "简体中文。" } : {}) };
 }
 
+/**
+ * The shared tab (picture and sound), kept from one watching-along to the next (a new search, another video, the
+ * panel closed and opened again): the browser asks to share only once per page. It ends with "Stop watching along",
+ * the browser's own "Stop sharing", or a reload.
+ */
+let sharedTab: MediaStream | null = null;
+export const tabShared = () => Boolean(sharedTab?.getTracks().length && sharedTab.getTracks().every((track) => track.readyState === "live"));
+
 export async function startWatchAlong(options: WatchAlongOptions) {
     // Only Chrome and Edge can share a tab's sound. Safari and Firefox share no sound at all: there the video is
     // heard through the microphone straight away (and no picture is asked for).
     const tabSound = "userAgentData" in navigator;
-    const stream = tabSound ? await navigator.mediaDevices.getDisplayMedia({
+    const stream = tabSound && tabShared() ? sharedTab! : tabSound ? await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 15 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
         // Chrome: offer this very tab first; the video plays inside it.
@@ -121,6 +129,10 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     // to the video playing from the speakers. Without echo cancellation, which would remove exactly that sound.
     let audioTrack = stream.getAudioTracks()[0];
     const viaMicrophone = !audioTrack;
+    if (tabSound && audioTrack) {
+        sharedTab = stream;
+        audioTrack.enabled = true;
+    }
     if (!audioTrack) {
         try {
             const microphone = await navigator.mediaDevices.getUserMedia({
@@ -488,7 +500,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         }
     };
 
-    const stop = (reason: string | null = null) => {
+    const stop = (reason: string | null = null, keepShare = false) => {
         if (ended) return;
         ended = true;
         abort.abort();
@@ -497,7 +509,11 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         window.clearInterval(clipTimer);
         endSegment();
         void audioContext?.close().catch(() => {});
-        stream.getTracks().forEach((track) => track.stop());
+        // Kept for the next watching-along, unless it is stopped on purpose.
+        if (!keepShare || stream !== sharedTab) {
+            stream.getTracks().forEach((track) => track.stop());
+            if (stream === sharedTab) sharedTab = null;
+        }
         pc.close();
         screen.srcObject = null;
         options.onEnded(reason);
@@ -522,7 +538,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         if (!response.ok) throw new Error(`The transcription could not start (${response.status}).`);
         await pc.setRemoteDescription({ type: "answer", sdp: await response.text() });
     } catch (error) {
-        stop(error instanceof Error ? error.message : "The transcription could not start.");
+        stop(error instanceof Error ? error.message : "The transcription could not start.", true);
         throw error;
     }
 
@@ -531,7 +547,10 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         viaMicrophone,
         /** A small picture of the video right now (null without a shared picture). */
         still: frame,
+        /** Ends watching along and the sharing of the tab. */
         stop: () => stop(null),
+        /** Ends this watching-along but keeps the tab shared for the next one (no new question from the browser). */
+        release: () => stop(null, true),
         /** While a character speaks, their voice (also in this tab) must not become a subtitle. */
         setListening: (on: boolean) => { if (sender.track) sender.track.enabled = on; },
     };

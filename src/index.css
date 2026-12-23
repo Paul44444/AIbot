@@ -767,8 +767,9 @@ button:focus-visible {
 .watchError { margin: 6px 0 0; color: #ffb3b5; font-size: 12px; }
 .watchNote { margin: 6px 0 0; color: #ffd88a; font-size: 12px; line-height: 1.4; }
 /* Over the bottom of the video, above YouTube's controls; only the words take the mouse (the rest clicks through). */
-.watchSubtitleHost { position: absolute; right: 4%; bottom: 13%; left: 4%; z-index: 1; pointer-events: none; }
-.watchSubtitles { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; text-shadow: 0 1px 3px #000; }
+.watchSubtitleHost { margin-top: 8px; }
+.watchSubtitleHost:empty { display: none; }
+.watchSubtitles { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 64px; text-align: center; text-shadow: 0 1px 3px #000; }
 .watchLine { padding: 4px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.62); }
 .watchWaiting { margin: 0; padding: 3px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); color: rgba(255, 255, 255, 0.55); font-size: 13px; }
 .watchLine.isOlder { opacity: 0.5; }

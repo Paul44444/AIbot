@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
-import { formatClock, startWatchAlong, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
+import { formatClock, startWatchAlong, tabShared, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { lookupWordInfo, type WordInfo } from "../utils/wordLookup";
 
 // Under the YouTube player: "Watch along" lets the characters watch live (see utils/watchAlong), with
@@ -111,7 +111,7 @@ export default function WatchAlong({
     const start = async (automatic = false) => {
         // Sharing needs a click just before: without one, the next click asks (see below).
         const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
-        if (automatic && activation && !activation.isActive) {
+        if (automatic && activation && !activation.isActive && !tabShared()) {
             setWaitingForClick(true);
             return;
         }
@@ -190,7 +190,8 @@ export default function WatchAlong({
         reportSession.current(session ? { viaMicrophone: session.viaMicrophone, still: session.still } : null);
     }, [session]);
     useEffect(() => () => reportSession.current(null), []);
-    useEffect(() => () => session?.stop(), [session]);
+    // Leaving (a new search, the panel closed) keeps the tab shared: the next video needs no new question.
+    useEffect(() => () => session?.release(), [session]);
 
     // While the mouse is on a word, the lines stay put (new ones would move the word away).
     const [held, setHeld] = useState<string[] | null>(null);
@@ -204,7 +205,12 @@ export default function WatchAlong({
                 <button
                     type="button"
                     className={`watchToggle${session ? " isOn" : ""}`}
-                    onClick={() => session ? session.stop() : void start()}
+                    onClick={() => {
+                        if (!session) return void start();
+                        // Stopped on purpose: not started again by itself until the page is reloaded.
+                        declined.current = true;
+                        session.stop();
+                    }}
                     disabled={starting}
                     title={session ? "Stop watching along" : "The friends watch along: share this tab (with its sound) once"}
                 >

@@ -295,7 +295,9 @@ export default function YouTubePanel({
             <div className="ytBody">
                 {/* The player element stays mounted so the iframe survives going back to results. */}
                 <div className="ytWatch" hidden={!video}>
-                    <div className="ytPlayerFrame"><div ref={playerElement} /><div className="watchSubtitleHost" ref={setSubtitleHost} /></div>
+                    <div className="ytPlayerFrame"><div ref={playerElement} /></div>
+                    {/* The subtitles of watching along: under the video, not over it. */}
+                    <div className="watchSubtitleHost" ref={setSubtitleHost} />
                     {video && (
                         <WatchAlong
                             videoTitle={`"${video.title}" by ${video.channelTitle}`}
