@@ -1237,6 +1237,7 @@ const LazyTreeBoard = lazy(() => import("./TreeBoard"));
 /** Sketches the user edited show up under "You" in this colour. */
 const USER_SKETCH_COLOR = "#9fc6ff";
 const LazyYouTubePanel = lazy(() => import("./YouTubePanel"));
+const LazyPokemonPanel = lazy(() => import("./PokemonPanel"));
 const LazyCalendarPanel = lazy(() => import("./CalendarPanel"));
 const LazyExampleInterview = lazy(() => import("./ExampleInterview"));
 const LazyMinimap = lazy(() => import("./outdoor/Minimap"));
@@ -1842,6 +1843,21 @@ export default function Chat({
     };
 
     const [youtubeOpen, setYoutubeOpen] = useState(false);
+    const [pokemonOpen, setPokemonOpen] = useState(false);
+    // Back from an episode on TOGGO: the Pokémon panel opens to ask how far the user got.
+    useEffect(() => {
+        const back = () => {
+            if (document.visibilityState !== "visible") return;
+            try {
+                const open = (JSON.parse(localStorage.getItem("pokemonProgress") ?? "{}") as { open?: { openedAt: number } }).open;
+                if (open && Date.now() - open.openedAt > 60_000) setPokemonOpen(true);
+            } catch {
+                // Nothing to ask then.
+            }
+        };
+        document.addEventListener("visibilitychange", back);
+        return () => document.removeEventListener("visibilitychange", back);
+    }, []);
     const [calendarOpen, setCalendarOpen] = useState(false);
     const closeCalendar = useCallback(() => setCalendarOpen(false), []);
     // What to show when the viewer is opened from a character's PC.
@@ -2834,6 +2850,28 @@ ${topicGuidance}
                 </svg>
                 <span className="youtubeLabel">YouTube</span>
             </button>
+
+            <button
+                className="pokemonButton"
+                type="button"
+                onClick={() => setPokemonOpen((open) => !open)}
+                aria-expanded={pokemonOpen}
+                aria-label="Pokémon on TOGGO"
+                data-tooltip="Pokémon on TOGGO: where you left off"
+            >
+                <svg className="pokemonLogo" viewBox="0 0 20 20" aria-hidden="true">
+                    <circle cx="10" cy="10" r="9" fill="#fff" stroke="#222" strokeWidth="1.6" />
+                    <path d="M1 10a9 9 0 0 1 18 0Z" fill="#e3350d" stroke="#222" strokeWidth="1.6" />
+                    <circle cx="10" cy="10" r="2.8" fill="#fff" stroke="#222" strokeWidth="1.6" />
+                </svg>
+                <span className="youtubeLabel">Pokémon</span>
+            </button>
+
+            {pokemonOpen && (
+                <Suspense fallback={null}>
+                    <LazyPokemonPanel onClose={() => setPokemonOpen(false)} />
+                </Suspense>
+            )}
 
             {youtubeOpen && (
                 <Suspense fallback={null}>

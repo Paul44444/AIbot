@@ -119,12 +119,81 @@ async function oembedVideo(id: string) {
     };
 }
 
+// TOGGO's own catalogue API (what its site uses); it allows only its own pages to read it, so it goes through here.
+const TOGGO_API = "https://production-n.toggo.de/api/assetstore/vod/asset";
+
+type ToggoWindow = { online: number; offline: number };
+type ToggoAsset = {
+    id: string;
+    u_name: string;
+    title: string;
+    fwd_video_world?: string;
+    lowestSeasonNumber?: number;
+    highestSeasonNumber?: number;
+    season_no?: number;
+    episode_no?: number;
+    run_length?: number;
+    images?: Record<string, string>;
+    availabilities?: { default?: { fvod?: ToggoWindow[] | null } };
+    episodes?: ToggoAsset[];
+};
+
+async function toggo<T>(path: string): Promise<T> {
+    const response = await fetch(`${TOGGO_API}${path}`, { headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" } });
+    if (!response.ok) throw new Error(`TOGGO ${response.status}`);
+    const body = await response.json() as { data: T };
+    return body.data;
+}
+
+/** The Pokémon series on TOGGO, in the order of the seasons (Horizonte, which counts again from 1, last). */
+async function toggoSeries() {
+    const data = await toggo<{ items: ToggoAsset[] }>("?filter=type[series]&rootParentTypes=[not|hidden]&expand=false&size=500");
+    return data.items
+        .filter((item) => item.fwd_video_world === "pokemon" && /pok/i.test(item.title))
+        .map((item) => ({
+            id: item.id,
+            uName: item.u_name,
+            title: item.title,
+            seasons: [item.lowestSeasonNumber ?? 0, item.highestSeasonNumber ?? 0],
+            order: (/horizon/i.test(item.title) ? 100 : 0) + (item.lowestSeasonNumber ?? 0),
+        }))
+        .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
+}
+
+async function toggoEpisodes(id: string) {
+    const data = await toggo<ToggoAsset>(`/${id}?filter=rootParentTypes[not|hidden]`);
+    const now = Date.now() / 1000;
+    return (data.episodes ?? [])
+        .map((episode) => ({
+            id: episode.id,
+            uName: episode.u_name,
+            title: episode.title,
+            season: episode.season_no ?? 0,
+            episode: episode.episode_no ?? 0,
+            duration: episode.run_length ?? 0,
+            // Free with ads right now (otherwise only with an RTL+ subscription, or not yet / no longer online).
+            free: (episode.availabilities?.default?.fvod ?? []).some((window) => window.online <= now && now <= window.offline),
+            image: episode.images?.Thumbnail ?? "",
+        }))
+        .sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
     const query = req.query as Record<string, string | undefined>;
     const action = query.action;
     const hasKey = Boolean(process.env.YOUTUBE_API_KEY);
 
     try {
+        // Pokémon on TOGGO (free, with ads): its series and episodes, so the site can remember where the user is.
+        if (action === "toggo-series") {
+            res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
+            return res.status(200).json({ series: await toggoSeries() });
+        }
+        if (action === "toggo-episodes" && /^VSE\d+$/.test(query.id ?? "")) {
+            res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=604800");
+            return res.status(200).json({ episodes: await toggoEpisodes(query.id!) });
+        }
+
         if (action === "video" && query.id) {
             res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
             if (!hasKey) return res.status(200).json(await oembedVideo(query.id));

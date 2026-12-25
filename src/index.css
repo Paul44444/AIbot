@@ -1723,6 +1723,97 @@ button:focus-visible {
     .youtubeButton { animation: none; }
 }
 
+/* Pokémon on TOGGO: under the YouTube button. */
+.pokemonButton {
+    position: fixed;
+    top: 66px;
+    right: 378px;
+    z-index: 10000;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 12px 0 9px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    color: #1d2c5e;
+    background: #ffcb05;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    font: 700 14px/1 "Roboto", system-ui, sans-serif;
+    transition: transform 160ms ease;
+}
+.pokemonButton:hover, .pokemonButton:focus-visible { transform: translateY(-2px); }
+.pokemonButton[aria-expanded="true"] { box-shadow: 0 0 0 2px #1d2c5e, 0 6px 18px rgba(0, 0, 0, 0.25); }
+.pokemonLogo { width: 20px; height: 20px; flex: none; }
+.pokemonPanel {
+    position: fixed;
+    top: 112px;
+    right: 20px;
+    bottom: 150px;
+    z-index: 24;
+    width: min(440px, calc(100vw - 40px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+    padding-bottom: 10px;
+    border: 1px solid rgba(255, 203, 5, 0.6);
+    border-radius: 18px;
+    color: white;
+    background: rgba(15, 16, 22, 0.96);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+    animation: diagramIn 260ms ease-out;
+}
+.pokemonHeader { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 0 16px; }
+.pokemonHeader strong { color: #ffcb05; font-size: 16px; }
+.pokemonHint { margin: 0 16px; color: rgba(255, 255, 255, 0.7); font-size: 13px; line-height: 1.4; }
+.pokemonCurrent { display: flex; flex-direction: column; gap: 6px; margin: 0 12px; padding: 12px; border-radius: 12px; background: rgba(255, 203, 5, 0.1); }
+.pokemonCurrent small { color: rgba(255, 255, 255, 0.65); }
+.pokemonCurrent > strong { font-size: 16px; }
+.pokemonProgress { height: 5px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.15); }
+.pokemonProgress span { display: block; height: 100%; background: #ffcb05; }
+.pokemonWhere { font-size: 13px; color: rgba(255, 255, 255, 0.85); }
+.pokemonWhere b { color: #ffcb05; font-size: 15px; }
+.pokemonLink { margin-left: 8px; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, 0.6); text-decoration: underline; cursor: pointer; font-size: 12px; }
+.pokemonActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pokemonActions button, .pokemonAdjust button {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 7px 10px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 9px;
+    color: white; background: rgba(255, 255, 255, 0.06); cursor: pointer; font-size: 13px;
+}
+.pokemonActions button:hover, .pokemonAdjust button:hover { background: rgba(255, 255, 255, 0.14); }
+.pokemonActions .pokemonPrimary { border-color: #ffcb05; color: #1d2c5e; background: #ffcb05; font-weight: 700; }
+.pokemonActions .pokemonPrimary:hover { background: #ffd83d; }
+.pokemonCheckIn { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.pokemonAdjust { display: flex; align-items: center; gap: 5px; }
+.pokemonAdjust b { min-width: 64px; text-align: center; color: #ffcb05; font-size: 22px; }
+.pokemonCheckIn input[type="range"] { width: 100%; accent-color: #ffcb05; }
+.pokemonSeriesPicker { display: flex; align-items: center; gap: 8px; margin: 0 12px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+.pokemonSeriesPicker select { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 8px; color: white; background: #1b1d27; }
+.pokemonEpisodes { flex: 1; overflow-y: auto; margin: 0; padding: 0 8px 0 12px; list-style: none; }
+.pokemonEpisodes li { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.pokemonEpisodes li.isCurrent { background: rgba(255, 203, 5, 0.12); border-radius: 8px; }
+.pokemonEpisodes li.isDone .pokemonTitle { color: rgba(255, 255, 255, 0.5); }
+.pokemonSeen {
+    flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; padding: 0;
+    border: 1.5px solid rgba(255, 255, 255, 0.4); border-radius: 5px; color: #1d2c5e; background: transparent; cursor: pointer;
+}
+.pokemonSeen[aria-pressed="true"] { border-color: #ffcb05; background: #ffcb05; }
+.pokemonEpisode {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 6px;
+    border: 0; color: white; background: none; text-align: left; cursor: pointer; font-size: 13px;
+}
+.pokemonEpisode:hover:not(:disabled) .pokemonTitle { color: #ffcb05; }
+.pokemonEpisode:disabled { opacity: 0.45; cursor: default; }
+.pokemonNumber { flex: none; width: 44px; color: rgba(255, 255, 255, 0.55); font-variant-numeric: tabular-nums; }
+.pokemonTitle { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pokemonState { flex: none; color: rgba(255, 255, 255, 0.6); font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+    .pokemonButton { top: 330px; right: 10px; width: 40px; height: 40px; justify-content: center; padding: 0; }
+    .pokemonPanel { top: 10px; right: 10px; bottom: 10px; left: 10px; width: auto; z-index: 10003; }
+}
+
 /* Reopens the whiteboard and all saved sketches. */
 .sketchesButton {
     position: fixed;
