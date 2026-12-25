@@ -79,8 +79,8 @@ function App() {
                 <Network size={22} aria-hidden="true" />
             </button>
 
-            <a className="homeLink" href="https://home.aicloudmanufacturing.de/" target="_blank" rel="noopener" title="Personal website (opens in a new tab)">
-                <House size={14} aria-hidden="true" /> home.aicloudmanufacturing.de
+            <a className="homeLink" href="https://home.aicloudmanufacturing.de/" target="_blank" rel="noopener" title="home.aicloudmanufacturing.de: personal website (opens in a new tab)" aria-label="home.aicloudmanufacturing.de">
+                <House size={14} aria-hidden="true" /> <span className="homeLinkText">home.aicloudmanufacturing.de</span>
             </a>
 
             {showTopicGraph && (

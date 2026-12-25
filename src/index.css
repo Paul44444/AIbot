@@ -3325,3 +3325,12 @@ button:focus-visible {
     }
     .homeLink { bottom: 76px; }
 }
+
+/* Full screen (the whole page is the full-screen element): the home link shrinks to its
+   icon in the corner, and the video and Pokémon panels reach down to the footer. */
+:root:fullscreen .homeLink { bottom: 14px; padding: 7px; }
+:root:fullscreen .homeLinkText { display: none; }
+@media (min-width: 1300px) {
+    :root:fullscreen .ytPanel,
+    :root:fullscreen .pokemonPanel { bottom: 88px; }
+}
