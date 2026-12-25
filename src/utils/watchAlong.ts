@@ -436,12 +436,15 @@ export async function startWatchAlong(options: WatchAlongOptions) {
                 said: options.recentTalk(),
                 learning: options.learning(),
             }, signal);
-            if (moment.comment && moment.who && moment.about && !signal.aborted && options.playback()?.playing
-                && !commented.slice(-6).some((before) => similar(before, moment.about!))) {
+            if (moment.comment && moment.who && moment.about && !signal.aborted && options.playback()?.playing) {
                 lastComment = performance.now() / 1000;
                 commentedUpTo = upTo;
+                // The same moment again is fine, as long as it is not the same comment: the friend picks up their thought.
+                const again = commented.slice(-6).some((before) => similar(before, moment.about!));
                 commented.push(moment.about);
-                options.onMoment(moment.who, moment.about, still);
+                options.onMoment(moment.who, again
+                    ? `${moment.about} (a moment you commented on just before: don't say that again, take the thought further)`
+                    : moment.about, still);
             }
         } catch {
             // A missed moment is no loss; the next line asks again.

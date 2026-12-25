@@ -812,7 +812,7 @@ export class GroupConversation {
         if (this.hasBrain(id)) {
             this.videoFrame = frame;
             // The talk would otherwise end with this character's own last comment, and a model tends to say it again.
-            this.videoCue = `[The video plays on${this.videoPosition?.() ? `, now at ${this.videoPosition?.()}` : ""}] Your new comment, about: ${about}`;
+            this.videoCue = `[The video plays on${this.videoPosition?.() ? `, now at ${this.videoPosition?.()}` : ""}] Your next comment, about: ${about}. You remember what you said about the video so far: build on it, never say it again.`;
             void this.think(id, { instructions, quick: true });
             return;
         }
