@@ -292,8 +292,8 @@ function formatTime(seconds: number) {
 // it) and writes down what is said, with times, pronunciation and a translation, for someone learning the language.
 // flash-lite is several times faster but its times drift by many seconds; flash gets them right (made ahead, it can take its time).
 const SUBTITLE_MODEL = process.env.SUBTITLE_MODEL || "gemini-3.5-flash";
-/** Asked in turn when the subtitle model is overloaded: similar timing, then faster but less exact. */
-const SUBTITLE_FALLBACKS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+/** Asked when the subtitle model is overloaded: similar timing. (flash-lite is left out: it repeats lines.) */
+const SUBTITLE_FALLBACKS = ["gemini-3.8-flash"];
 const SUBTITLE_PROMPT = `You make subtitles for someone learning the language of a video. Write down everything that is
 said in the given stretch of the video, word for word in the language it is spoken in (Chinese in simplified
 characters, with proper punctuation), split into short subtitle lines the way subtitles are (one sentence or clause,
@@ -387,7 +387,16 @@ export async function prepareSubtitles(id: string, from: number, to: number, lan
         // Times inside the stretch only (a little slack), in order.
         .filter((line) => line.text && Number.isFinite(line.start) && line.start >= from - 2 && line.start <= to + 2)
         .map((line) => ({ ...line, end: Number.isFinite(line.end) && line.end > line.start ? Math.min(line.end, line.start + 15) : line.start + 3 }))
-        .sort((a, b) => a.start - b.start);
+        .sort((a, b) => a.start - b.start)
+        // The same sentence again right after (a model stuck in a loop) is left out.
+        .filter((line, index, all) => !all.slice(Math.max(0, index - 3), index).some((before) => before.text === line.text));
+    // A line ends at the latest where the next begins.
+    lines.forEach((line, index) => {
+        const next = lines[index + 1];
+        if (next && line.end > next.start) line.end = Math.max(line.start + 0.5, next.start);
+    });
+    // Mostly the same sentence over and over: a broken answer, not subtitles (asked again later).
+    if (raw.length >= 6 && lines.length < raw.length * 0.5) throw new Error(`Subtitles repeated themselves (${raw.length} lines, ${lines.length} different)`);
     return { lines, tokens: (answer.usage?.promptTokenCount ?? 0) + (answer.usage?.candidatesTokenCount ?? 0) };
 }
 

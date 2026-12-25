@@ -29,8 +29,14 @@ const NEAR = [20, 40, 60, 120];
 const FAR = [120];
 const OLD_CHUNK = 180;
 const PARALLEL = 4;
-const PREFIX = "preparedSubtitles:";
+/** v2: made again (the first version could keep a sentence repeated by a stuck model). */
+const PREFIX = "preparedSubtitles2:";
 const KEPT = 60;
+
+// The first version's subtitles make room (they are made again when needed).
+try {
+    for (const name of Object.keys(localStorage)) if (name.startsWith("preparedSubtitles:")) localStorage.removeItem(name);
+} catch { /* no storage */ }
 
 const key = (id: string, target: string) => `${PREFIX}${id}:${target}`;
 
@@ -110,14 +116,23 @@ export function preparedLines(id: string, target: string): PreparedLine[] {
     const stored = read(id, target);
     if (!stored) return [];
     const offset = stored.offset ?? 0;
-    const sorted = Object.values(stored.chunks).flat().sort((a, b) => a.start - b.start);
-    // Where two stretches meet, a sentence can be written down in both: it is kept once.
+    // Each stretch gives the lines that begin in it (the server allows a little slack, so where two stretches meet a
+    // sentence could come twice); the same sentence twice in a row is kept once.
+    const sorted = Object.entries(stored.chunks).flatMap(([name, lines]) => {
+        const [from, to] = name.split("-").map(Number);
+        const end = Number.isFinite(to) ? to : from + OLD_CHUNK;
+        return lines.filter((line) => from === 0 ? line.start < end : line.start >= from - 0.3 && line.start < end);
+    }).sort((a, b) => a.start - b.start);
     const lines: PreparedLine[] = [];
     for (const line of sorted) {
         const last = lines[lines.length - 1];
-        if (last && line.start < last.end - 0.8) continue;
-        lines.push(line);
+        if (last && (last.text === line.text || Math.abs(line.start - last.start) < 0.3)) continue;
+        lines.push({ ...line });
     }
+    lines.forEach((line, index) => {
+        const next = lines[index + 1];
+        if (next && line.end > next.start) line.end = Math.max(line.start + 0.5, next.start);
+    });
     return lines.map((line) => ({ ...line, start: line.start + offset, end: line.end + offset }));
 }
 
@@ -214,6 +229,7 @@ export function prepareSubtitles(id: string, duration: number, language: string,
         const [start, end] = range;
         const params = new URLSearchParams({
             action: "subtitles",
+            v: "2",
             id,
             from: String(start),
             to: String(end),
