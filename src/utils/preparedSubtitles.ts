@@ -24,9 +24,9 @@ export type PrepareState = { done: number; total: number; running: boolean; fail
 type Range = [number, number];
 
 /** Where the user is: short stretches first, so the first lines are there quickly, then longer ones. */
-const NEAR = [20, 40, 60, 120, 180];
+const NEAR = [20, 40, 60, 120];
 /** Further away (the beginning, after jumping in later): long stretches. */
-const FAR = [180];
+const FAR = [120];
 const OLD_CHUNK = 180;
 const PARALLEL = 4;
 const PREFIX = "preparedSubtitles:";
@@ -152,7 +152,7 @@ export function prepareState(id: string, target: string): PrepareState | null {
     };
 }
 
-type Job = { duration: number; queue: Range[]; working: Range[]; failed: number; abort: AbortController; replan: (seconds: number) => void };
+type Job = { duration: number; ahead: number; sizes: number[]; queue: Range[]; working: Range[]; failed: number; abort: AbortController; replan: (seconds: number) => void };
 const jobs = new Map<string, Job>();
 const listeners = new Set<(id: string, target: string) => void>();
 const emit = (id: string, target: string) => listeners.forEach((listener) => listener(id, target));
@@ -165,13 +165,16 @@ export function onPreparedChange(listener: (id: string, target: string) => void)
 
 /**
  * Prepares what is not done yet, starting where the user is (`from`, in short stretches), then onwards, then the
- * beginning. Called again while preparing (after a jump), it goes on from the new place first.
+ * beginning; with `ahead`, only that many seconds from `from` on. Called again while preparing (after a jump), it goes
+ * on from the new place first. `soon`: watched right away (short stretches first); otherwise long ones.
  * Already prepared stretches cost nothing (they are kept here, and the server's cache answers repeats).
  */
-export function prepareSubtitles(id: string, duration: number, language: string, target: string, from = 0) {
+export function prepareSubtitles(id: string, duration: number, language: string, target: string, from = 0, ahead = Infinity, soon = true) {
     const name = key(id, target);
     const running = jobs.get(name);
     if (running) {
+        running.ahead = Math.max(running.ahead, ahead);
+        running.sizes = soon ? NEAR : FAR;
         running.replan(from);
         return;
     }
@@ -180,6 +183,8 @@ export function prepareSubtitles(id: string, duration: number, language: string,
     const length = Math.max(1, Math.ceil(stored.duration));
     const job: Job = {
         duration: length,
+        ahead,
+        sizes: soon ? NEAR : FAR,
         queue: [],
         working: [],
         failed: 0,
@@ -189,7 +194,9 @@ export function prepareSubtitles(id: string, duration: number, language: string,
             // There already, or next anyway (near the start of the next stretch): nothing to change.
             if (inside(taken, seconds) || (job.queue[0] && job.queue[0][0] <= seconds + 1 && seconds < job.queue[0][0] + 20)) return;
             const start = Math.max(0, Math.floor(Math.min(seconds, length - 1) / 5) * 5);
-            job.queue = [...plan(start, length, taken, NEAR), ...plan(0, start, taken, FAR)];
+            job.queue = Number.isFinite(job.ahead)
+                ? plan(start, Math.min(length, start + job.ahead), taken, job.sizes)
+                : [...plan(start, length, taken, job.sizes), ...plan(0, start, taken, FAR)];
         },
     };
     jobs.set(name, job);

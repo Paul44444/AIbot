@@ -38,6 +38,9 @@ type Settings = {
     auto: boolean;
 };
 const SETTINGS_KEY = "watchAlong";
+/** Prepared by themselves while watching along: this far ahead, again when less than AUTO_LOW is left (seconds). */
+const AUTO_AHEAD = 600;
+const AUTO_LOW = 240;
 const DEFAULTS: Settings = { language: "", target: "English", original: true, romanization: true, translation: true, commentary: "sometimes", auto: true };
 
 function loadSettings(): Settings {
@@ -302,16 +305,20 @@ export default function WatchAlong({
         listElement.current?.querySelector(".isNow")?.scrollIntoView({ block: "nearest" });
     }, [showAll, currentIndex]);
     // While watching along, the subtitles are prepared by themselves from where the video is, in short stretches
-    // first, so they come on time within seconds instead of after each sentence. After a jump, from there.
+    // first, then kept about ten minutes ahead (not the whole video, which may be left after a minute). After a
+    // jump, from there.
     const autoStarted = useRef(0);
     const second = Math.floor(now);
+    let preparedUntil = now;
+    for (const [from, to] of ranges) if (from - 1 <= preparedUntil && to > preparedUntil) preparedUntil = to;
+    const needsMore = !preparedNear || (preparedUntil - now < AUTO_LOW && preparedUntil < duration - 2);
     useEffect(() => {
-        if (!session || !videoId || !duration || preparedNear) return;
+        if (!session || !videoId || !duration || !needsMore) return;
         // A running job just goes on from here; a new one at most every half minute (not over and over if it fails).
-        if (!preparing?.running && Date.now() - autoStarted.current < 30_000) return;
+        if (preparing?.running ? preparedNear : Date.now() - autoStarted.current < 30_000) return;
         if (!preparing?.running) autoStarted.current = Date.now();
-        prepareSubtitles(videoId, duration, settings.language, settings.target, second);
-    }, [session, videoId, duration, preparedNear, preparing?.running, second, settings.language, settings.target]);
+        prepareSubtitles(videoId, duration, settings.language, settings.target, preparedNear ? preparedUntil : second, AUTO_AHEAD, !preparedNear);
+    }, [session, videoId, duration, needsMore, preparedNear, preparing?.running, second, settings.language, settings.target]);
 
     const percent = preparing ? Math.min(100, Math.round((preparing.done / Math.max(1, preparing.total)) * 100)) : 0;
     const ready = preparing && !preparing.running && preparing.done >= preparing.total - 3;
