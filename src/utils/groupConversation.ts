@@ -262,14 +262,31 @@ export function addressedCharacter(text: string): CharacterId | null {
  * user is addressing, who answers directly via server VAD. Everyone else hears
  * the conversation as system lines, so they can react when given the floor.
  */
+/** The realtime voice with auto speed: a little brisker than its slow default. */
+const AUTO_REALTIME_SPEED = 1.15;
+
+/**
+ * Auto speed for a piece of a spoken answer: banter and quick remarks brisk, like friends talking, a serious, soft
+ * or sad moment near normal (the stage directions say which), long explanations a bit calmer than banter.
+ */
+export function autoRate(text: string) {
+    if (/\[(?:[^\]]*\b)?(serious|sincere|sad|softly|soft|gently|gentle|quiet|quietly|whisper|whispers|tender|somber|sombre|hesitant|emotional|thoughtful)\b[^\]]*\]/i.test(text)) return 1.05;
+    const words = text.replace(/\[[^\]]*\]/g, "").split(/\s+/).filter(Boolean).length;
+    if (words <= 12) return 1.3;
+    if (words <= 35) return 1.25;
+    return 1.2;
+}
+
 export class GroupConversation {
     private sessions = new Map<CharacterId, Promise<Session>>();
     private ready = new Map<CharacterId, Session>();
     private microphone: MediaStream | null = null;
     private addressee: CharacterId = START_CHARACTER;
     private settings = "";
-    /** Playback speed of every voice (the API allows 0.25–1.5; 1 is normal). */
+    /** Playback speed of every voice (0.55–2; 1 is normal). Above 1 the browser speeds up playback. */
     private speed = 1;
+    /** Auto speed: each piece gets a pace that fits it (brisk for banter, near normal for serious moments). */
+    private autoSpeed = false;
     /** Sound off: replies only as text, nothing is spoken or generated as audio. */
     private muted = false;
     /** Replies (by their run) whose voice the user skipped: their text is still written, without a voice. */
@@ -583,9 +600,10 @@ export class GroupConversation {
         }
     }
 
-    updateSettings(settings: string, speed: number, language: string | null) {
+    updateSettings(settings: string, speed: number, language: string | null, autoSpeed = false) {
         this.settings = settings;
         this.speed = speed;
+        this.autoSpeed = autoSpeed;
         this.language = language;
         for (const [id, session] of this.ready) this.sendInstructions(id, session);
         this.preloadSounds();
@@ -974,7 +992,8 @@ export class GroupConversation {
                         // not while watching along (what it hears may be the video: see handleWatchTalk).
                         turn_detection: { type: "server_vad", create_response: !this.watchTalk, interrupt_response: !this.watchTalk },
                     },
-                    output: { speed: this.speed },
+                    // The realtime voice takes 0.25–1.5.
+                    output: { speed: this.autoSpeed ? AUTO_REALTIME_SPEED : Math.min(1.5, this.speed) },
                 },
                 tools: this.functionTools(),
                 tool_choice: "auto",
@@ -1316,7 +1335,10 @@ export class GroupConversation {
 
     private voiceUrl(id: CharacterId, text: string) {
         const character = CHARACTER_BY_ID[id];
-        return `/api/voice?${new URLSearchParams({ voice: this.expressiveVoice(id) ?? character.textVoice ?? character.voice, text, speed: String(this.speed) })}`;
+        // Faster than normal is done by the browser while playing (the voice service stops at 1.2, and a normal-speed
+        // file is cached for every speed).
+        const speed = this.autoSpeed ? 1 : Math.min(1, this.speed);
+        return `/api/voice?${new URLSearchParams({ voice: this.expressiveVoice(id) ?? character.textVoice ?? character.voice, text, speed: String(speed) })}`;
     }
 
     /**
@@ -1406,6 +1428,10 @@ export class GroupConversation {
         if (!audio.src && this.speaking === id) this.callbacks.onSpeakingChange(null);
         void piece.ready!.then(() => {
             if (this.performance !== performance) return;
+            const rate = piece.sound ? 1 : this.autoSpeed ? autoRate(piece.text) : Math.max(1, this.speed);
+            audio.defaultPlaybackRate = rate;
+            audio.playbackRate = rate;
+            audio.preservesPitch = true;
             return audio.play().catch((error) => {
                 if (this.performance !== performance) return;
                 console.error(`${CHARACTER_BY_ID[id].name}'s voice could not play:`, error);

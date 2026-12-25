@@ -1207,6 +1207,13 @@ button:focus-visible {
     cursor: pointer;
 }
 .speechRateControl small { color: rgba(255, 255, 255, 0.52); font-size: 9px; }
+/* "Normal" sits where 100% is on the 55%-200% slider. */
+.speechRateControl small span:nth-child(2) { position: relative; left: -14%; }
+.speechAutoToggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: rgba(255, 255, 255, 0.85); }
+.speechAutoToggle input { width: auto; margin: 0; accent-color: #4488ff; cursor: pointer; }
+/* Stop talking: lit while there is a voice to stop, so it is found when needed. */
+.speechStopButton:not(:disabled) { background: rgba(239, 90, 90, 0.32); }
+.speechStopButton:not(:disabled):hover { background: rgba(239, 90, 90, 0.55) !important; }
 
 .topicGraphOverlay {
     position: fixed;

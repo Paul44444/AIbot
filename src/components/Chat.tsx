@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
 import { recall, searchHistory } from "../utils/historySearch";
-import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, SkipForward, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
+import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, Square, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
@@ -461,6 +461,24 @@ const SPEECH_LANGUAGES: { code: string; name: string; english: string }[] = [
 const AUTO_LANGUAGE = "auto";
 const transcriptionLanguage = (code: string) => code === AUTO_LANGUAGE ? null : code;
 const SPEECH_LANGUAGE_KEY = "speechLanguage";
+const SPEECH_RATE_KEY = "speechRate";
+const SPEECH_AUTO_KEY = "speechAuto";
+
+function readStored(key: string) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function writeStored(key: string, value: string) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Only for this visit then.
+    }
+}
 const OPENAI_DOWN_MIC = "Speaking is off right now: OpenAI, which listens, is out of credit. Type instead; Claude answers.";
 const WORD_HELP_KEY = "wordHelp";
 
@@ -1354,8 +1372,14 @@ export default function Chat({
     const [speakingId, setSpeakingId] = useState<CharacterId | null>(null);
     const [thinkingId, setThinkingId] = useState<CharacterId | null>(null);
     const [hands, setHands] = useState<RaisedHand[]>([]);
-    const [speechRate, setSpeechRate] = useState(1);
+    const [speechRate, setSpeechRate] = useState(() => {
+        const stored = Number(readStored(SPEECH_RATE_KEY));
+        return stored >= 0.55 && stored <= 2 ? stored : 1;
+    });
     const speechRateRef = useRef(speechRate);
+    // Auto speed (on unless switched off): brisk for banter, near normal for serious moments.
+    const [speechAuto, setSpeechAuto] = useState(() => readStored(SPEECH_AUTO_KEY) !== "off");
+    const speechAutoRef = useRef(speechAuto);
     // Sound off: the group answers in text only, and no voice is generated at all.
     const [soundOff, setSoundOff] = useState(() => {
         try {
@@ -1999,7 +2023,7 @@ export default function Chat({
         group.setPatientStyle(patientStyleRef.current);
         group.setComputer(computerNoteRef.current);
         group.setBrainModel("smyth", smythModelRef.current === REALTIME_MODEL ? null : smythModelRef.current);
-        group.updateSettings(settingsRef.current, speechRateRef.current, transcriptionLanguage(speechLanguageRef.current));
+        group.updateSettings(settingsRef.current, speechRateRef.current, transcriptionLanguage(speechLanguageRef.current), speechAutoRef.current);
         if (videoRef.current) group.setVideoContext(videoContext(videoRef.current), videoPosition);
         group.setWatchTalk(watchTalkRef.current);
         // A saved conversation that is being continued: the group knows what was said.
@@ -2126,6 +2150,8 @@ export default function Chat({
             ? "Speak very slowly and clearly. Pause briefly between phrases and pronounce every word distinctly."
             : speechRateToUse < 0.9
             ? "Speak slowly and clearly. Use a calm pace with small pauses between phrases."
+            : speechAutoRef.current || speechRateToUse > 1.05
+            ? "Talk briskly, the way friends talk, not like someone giving a speech: no dramatic pauses, few ellipses or dashes for effect; slow down only for a serious or emotional moment."
             : "Speak at a natural conversational pace while remaining clear.";
 
         settingsRef.current = `
@@ -2143,7 +2169,7 @@ keeps talking in another language for whole sentences.` : "Reply in the language
 
 ${topicGuidance}
         `.trim();
-        groupRef.current?.updateSettings(settingsRef.current, speechRateToUse, transcriptionLanguage(languageToUse));
+        groupRef.current?.updateSettings(settingsRef.current, speechRateToUse, transcriptionLanguage(languageToUse), speechAutoRef.current);
     };
 
 
@@ -2164,7 +2190,18 @@ ${topicGuidance}
     const changeSpeechRate = (nextRate: number) => {
         setSpeechRate(nextRate);
         speechRateRef.current = nextRate;
+        // Moving the slider picks a fixed speed.
+        setSpeechAuto(false);
+        speechAutoRef.current = false;
+        writeStored(SPEECH_RATE_KEY, String(nextRate));
+        writeStored(SPEECH_AUTO_KEY, "off");
         updateRealtimeSession(undefined, undefined, nextRate);
+    };
+    const changeSpeechAuto = (auto: boolean) => {
+        setSpeechAuto(auto);
+        speechAutoRef.current = auto;
+        writeStored(SPEECH_AUTO_KEY, auto ? "on" : "off");
+        updateRealtimeSession();
     };
 
     const handleTopicChange = (topic: string) => {
@@ -2941,14 +2978,14 @@ ${topicGuidance}
                     )}
                 </button>
                 <button
-                    className="speechPlaybackButton"
+                    className="speechPlaybackButton speechStopButton"
                     type="button"
                     onClick={skipVoice}
                     disabled={soundOff || (speechPlaybackState === "idle" && !speechPreparing && !thinkingId)}
-                    aria-label="Skip the voice of this answer"
-                    title="Skip the voice: the answer is silent from here (its text is still written), the next one speaks again"
+                    aria-label="Stop talking: silence this answer"
+                    title="Stop talking: this answer goes silent at once (its text is still written), the next one speaks again"
                 >
-                    <SkipForward size={19} fill="currentColor" />
+                    <Square size={16} fill="currentColor" />
                 </button>
                 <button
                     className="speechPlaybackButton soundToggle"
@@ -2962,20 +2999,26 @@ ${topicGuidance}
                 </button>
                 </div>
 
-                <label className="speechRateControl">
-                    <span>Voice speed <strong>{Math.round(speechRate * 100)}%</strong></span>
+                <div className="speechRateControl">
+                    <span>
+                        <span>Speed{speechAuto ? "" : <> <strong>{Math.round(speechRate * 100)}%</strong></>}</span>
+                        <label className="speechAutoToggle" title="Auto: brisk for banter and quick remarks, near normal for serious moments">
+                            <input type="checkbox" checked={speechAuto} onChange={(event) => changeSpeechAuto(event.target.checked)} disabled={soundOff} />
+                            Auto
+                        </label>
+                    </span>
                     <input
                         type="range"
                         min="0.55"
-                        max="1"
+                        max="2"
                         step="0.05"
                         value={speechRate}
                         onChange={(event) => changeSpeechRate(Number(event.target.value))}
                         disabled={soundOff}
                         aria-label="Voice speaking speed"
                     />
-                    <small><span>Slower</span><span>Normal</span></small>
-                </label>
+                    <small><span>Slower</span><span>Normal</span><span>2×</span></small>
+                </div>
             </div>
 
             <Timeline
