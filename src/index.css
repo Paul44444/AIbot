@@ -3307,3 +3307,21 @@ button:focus-visible {
 .watchAllTime { flex: none; width: 42px; color: rgba(255, 255, 255, 0.5); font-size: 12px; font-variant-numeric: tabular-nums; }
 .watchAllText { display: flex; flex-direction: column; gap: 1px; font-size: 14px; }
 .watchAllText small { color: rgba(255, 255, 255, 0.6); font-size: 12px; }
+
+/* Wide screens: a one-row footer. The group sits on the left under the transcript, the
+   microphone invitation right of the microphone button, the home link just above. */
+@media (min-width: 1300px) {
+    .groupBar { left: 20px; bottom: 26px; }
+    .groupMemberButton { min-width: 0; padding: 6px 11px; }
+    .raisedHand { max-width: 400px; }
+    .microphonePrompt { right: auto; left: calc(100% + 12px); bottom: 1px; }
+    .microphonePrompt::after {
+        right: auto;
+        left: -14px;
+        top: 50%;
+        transform: translateY(-50%);
+        border-top-color: transparent;
+        border-right-color: rgba(31, 43, 68, 0.96);
+    }
+    .homeLink { bottom: 76px; }
+}
