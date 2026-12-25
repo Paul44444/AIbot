@@ -211,12 +211,12 @@ const SEE_SCHEMA = {
 
 type SeeBody = { clip?: unknown; mime?: unknown; fps?: unknown; video?: unknown; from?: unknown; to?: unknown; seen?: unknown; heard?: unknown; sudden?: unknown };
 
-async function gemini(parts: object[], generationConfig: object) {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${SEE_MODEL}:generateContent`, {
+async function gemini(parts: object[], generationConfig: object, system = SEE_PROMPT, model = SEE_MODEL) {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": process.env.GEMINI_API_KEY ?? "", "Content-Type": "application/json" },
         body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SEE_PROMPT }] },
+            systemInstruction: { parts: [{ text: system }] },
             contents: [{ role: "user", parts }],
             generationConfig,
         }),
@@ -286,4 +286,91 @@ export async function watchSee(body: SeeBody, res: VercelResponse) {
 function formatTime(seconds: number) {
     const total = Math.max(0, Math.floor(seconds));
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+// Subtitles made ahead: Gemini listens to a stretch of a public YouTube video straight from its link (no need to play
+// it) and writes down what is said, with times, pronunciation and a translation, for someone learning the language.
+// flash-lite is several times faster but its times drift by many seconds; flash gets them right (made ahead, it can take its time).
+const SUBTITLE_MODEL = process.env.SUBTITLE_MODEL || "gemini-3.5-flash";
+const SUBTITLE_PROMPT = `You make subtitles for someone learning the language of a video. Write down everything that is
+said in the given stretch of the video, word for word in the language it is spoken in (Chinese in simplified
+characters, with proper punctuation), split into short subtitle lines the way subtitles are (one sentence or clause,
+at most about 20 Chinese characters or 12 words). For each line give:
+- start and end: when it is said, in seconds from the beginning of the whole video (not of the stretch), as exactly
+  as you can hear it;
+- text: the line as said;
+- romanization: how to pronounce it, for a learner: Chinese in Hanyu Pinyin with tone marks, one word per group
+  (e.g. "wǒmen qù chīfàn ba"); Japanese in Hepburn romaji; Korean in Revised Romanization; other languages empty;
+- translation: a natural translation into the target language (empty if the line already is in it).
+Only speech (and sung lyrics); no descriptions of sounds or music. No speech at all: no lines.`;
+const SUBTITLE_SCHEMA = {
+    type: "OBJECT",
+    properties: {
+        lines: {
+            type: "ARRAY",
+            items: {
+                type: "OBJECT",
+                properties: {
+                    start: { type: "NUMBER" },
+                    end: { type: "NUMBER" },
+                    text: { type: "STRING" },
+                    romanization: { type: "STRING" },
+                    translation: { type: "STRING" },
+                },
+                required: ["start", "end", "text", "romanization", "translation"],
+            },
+        },
+    },
+    required: ["lines"],
+};
+
+export type PreparedLine = { start: number; end: number; text: string; romanization: string; translation: string };
+
+/** The subtitles of one stretch (at most ten minutes) of a public YouTube video. */
+export async function prepareSubtitles(id: string, from: number, to: number, language: string, target: string, model = SUBTITLE_MODEL) {
+    if (!process.env.GEMINI_API_KEY) return { unavailable: true as const };
+    const parts = [
+        { file_data: { file_uri: `https://www.youtube.com/watch?v=${id}` }, video_metadata: { start_offset: `${Math.floor(from)}s`, end_offset: `${Math.ceil(to)}s`, fps: 0.2 } },
+        {
+            text: [
+                `The stretch: from ${formatTime(from)} (${Math.floor(from)} s) to ${formatTime(to)} (${Math.ceil(to)} s) of the video.`,
+                language ? `The video is in: ${language}` : "",
+                `Target language for the translation: ${target}`,
+            ].filter(Boolean).join("\n"),
+        },
+    ];
+    const config = {
+        responseMimeType: "application/json",
+        responseSchema: SUBTITLE_SCHEMA,
+        maxOutputTokens: 30000,
+        mediaResolution: "MEDIA_RESOLUTION_LOW",
+        thinkingConfig: { thinkingLevel: "minimal" },
+    };
+    let answer;
+    try {
+        answer = await gemini(parts, config, SUBTITLE_PROMPT, model);
+    } catch (error) {
+        if (!/^400 /.test(String((error as Error).message))) throw error;
+        console.warn("Gemini refused a subtitle setting, retrying plainly:", (error as Error).message);
+        const plain = [{ file_data: parts[0].file_data, video_metadata: { start_offset: `${Math.floor(from)}s`, end_offset: `${Math.ceil(to)}s` } }, parts[1]];
+        answer = await gemini(plain, { responseMimeType: "application/json", responseSchema: SUBTITLE_SCHEMA, maxOutputTokens: 30000 }, SUBTITLE_PROMPT, model);
+    }
+    const raw = Array.isArray(answer.result.lines) ? answer.result.lines as Record<string, unknown>[] : [];
+    // Sometimes the times count from the start of the stretch instead of the video: then they are shifted.
+    const starts = raw.map((line) => Number(line.start)).filter(Number.isFinite);
+    const absolute = starts.filter((start) => start >= from - 2 && start <= to + 2).length;
+    const relative = starts.filter((start) => start >= -2 && start <= to - from + 2).length;
+    const shift = relative > absolute ? from : 0;
+    const lines: PreparedLine[] = raw.map((line) => ({
+        start: Number(line.start) + shift,
+        end: Number(line.end) + shift,
+        text: clip(line.text, 400),
+        romanization: clip(line.romanization, 800),
+        translation: clip(line.translation, 800),
+    }))
+        // Times inside the stretch only (a little slack), in order.
+        .filter((line) => line.text && Number.isFinite(line.start) && line.start >= from - 2 && line.start <= to + 2)
+        .map((line) => ({ ...line, end: Number.isFinite(line.end) && line.end > line.start ? Math.min(line.end, line.start + 15) : line.start + 3 }))
+        .sort((a, b) => a.start - b.start);
+    return { lines, tokens: (answer.usage?.promptTokenCount ?? 0) + (answer.usage?.candidatesTokenCount ?? 0) };
 }

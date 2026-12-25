@@ -301,6 +301,9 @@ export default function YouTubePanel({
                     <div className="watchSubtitleHost" ref={setSubtitleHost} />
                     {video && (
                         <WatchAlong
+                            videoId={video.id}
+                            duration={video.duration}
+                            onSeek={(seconds) => { player.current?.seekTo(seconds, true); player.current?.playVideo(); }}
                             videoTitle={`"${video.title}" by ${video.channelTitle}`}
                             subtitleHost={subtitleHost}
                             playback={() => player.current ? { seconds: player.current.getCurrentTime(), playing: player.current.getPlayerState() === 1 } : null}

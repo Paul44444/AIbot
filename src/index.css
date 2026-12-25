@@ -3230,3 +3230,32 @@ button:focus-visible {
 .watchSeeingWhat em { color: #b9c0d4; }
 .watchSeeingSound { color: #a9b0c2; }
 .watchSeeingMore { margin-top: 4px; padding: 0; border: 0; background: none; color: #8fb8ff; font-size: 12px; cursor: pointer; }
+
+/* Subtitles prepared ahead: the button and its state under the watch-along bar. */
+.watchPrepare { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: rgba(255, 255, 255, 0.78); }
+.watchPrepare button {
+    padding: 5px 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px;
+    color: white; background: rgba(255, 255, 255, 0.06); cursor: pointer; font-size: 12px;
+}
+.watchPrepare button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.watchPrepare .watchPrepareButton { border-color: rgba(229, 72, 77, 0.8); background: rgba(229, 72, 77, 0.25); font-weight: 600; }
+.watchPrepare .watchHint { color: rgba(255, 255, 255, 0.55); }
+.watchOffset { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; }
+.watchOffset b { min-width: 44px; text-align: center; color: white; }
+.watchOffset button { padding: 3px 7px; }
+/* All lines of the video, to scroll back through and jump to. */
+.watchAllToggle {
+    align-self: flex-start; margin-top: 4px; padding: 3px 9px; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px;
+    color: rgba(255, 255, 255, 0.8); background: rgba(255, 255, 255, 0.05); cursor: pointer; font-size: 11px;
+}
+.watchAllToggle:hover { background: rgba(255, 255, 255, 0.12); }
+.watchAllLines { align-self: stretch; max-height: 260px; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.watchAllLines li button {
+    display: flex; gap: 10px; width: 100%; padding: 6px 4px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.85); background: none; text-align: left; cursor: pointer;
+}
+.watchAllLines li button:hover { background: rgba(255, 255, 255, 0.07); }
+.watchAllLines li.isNow button { background: rgba(229, 72, 77, 0.18); color: white; }
+.watchAllTime { flex: none; width: 42px; color: rgba(255, 255, 255, 0.5); font-size: 12px; font-variant-numeric: tabular-nums; }
+.watchAllText { display: flex; flex-direction: column; gap: 1px; font-size: 14px; }
+.watchAllText small { color: rgba(255, 255, 255, 0.6); font-size: 12px; }

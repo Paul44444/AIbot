@@ -4,6 +4,18 @@ import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
 import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { lookupWordInfo, type WordInfo } from "../utils/wordLookup";
+import {
+    cancelPreparing,
+    linesAt,
+    onPreparedChange,
+    prepareState,
+    prepareSubtitles,
+    preparedLines,
+    preparedOffset,
+    setPreparedOffset,
+    type PrepareState,
+    type PreparedLine,
+} from "../utils/preparedSubtitles";
 
 // Under the YouTube player: "Watch along" lets the characters watch live (see utils/watchAlong), with
 // subtitles made from what the video says: the line itself, how to pronounce it and a translation.
@@ -60,7 +72,24 @@ function Words({ text, language, onHover }: { text: string; language: string; on
     );
 }
 
+/** A line of the subtitles shown under the video: said live, or prepared ahead (then with its end). */
+type ShownLine = SubtitleLine & { end?: number };
+
+const fromPrepared = (line: PreparedLine): ShownLine => ({
+    id: `p${line.start}`,
+    at: line.start,
+    end: line.end,
+    text: line.text,
+    original: line.text,
+    romanization: line.romanization,
+    translation: line.translation,
+    final: true,
+});
+
 export default function WatchAlong({
+    videoId,
+    duration,
+    onSeek,
     videoTitle,
     subtitleHost,
     playback,
@@ -74,6 +103,11 @@ export default function WatchAlong({
     onSession,
     recentTalk,
 }: {
+    /** The YouTube video (its subtitles can be prepared ahead) and its length in seconds. */
+    videoId: string;
+    duration: number;
+    /** Jump in the video (a click on a line of the subtitles). */
+    onSeek: (seconds: number) => void;
     videoTitle: string;
     /** Where the subtitles go: over the bottom of the video, like real subtitles. */
     subtitleHost: HTMLElement | null;
@@ -121,7 +155,8 @@ export default function WatchAlong({
             const started = await startWatchAlong({
                 language: settings.language,
                 target: settings.target,
-                gloss: () => live.current.settings.romanization || live.current.settings.translation,
+                // Prepared subtitles need no live pronunciation and translation.
+                gloss: () => (live.current.settings.romanization || live.current.settings.translation) && !preparedHere.current,
                 commentary: () => live.current.settings.commentary,
                 recentTalk: () => live.current.recentTalk(),
                 playback: () => live.current.playback(),
@@ -193,11 +228,77 @@ export default function WatchAlong({
     // Leaving (a new search, the panel closed) keeps the tab shared: the next video needs no new question.
     useEffect(() => () => session?.release(), [session]);
 
+    // Prepared subtitles of this video (made ahead), and how far preparing them has got.
+    const [prepared, setPrepared] = useState<PreparedLine[]>(() => preparedLines(videoId, settings.target));
+    const [preparing, setPreparing] = useState<PrepareState | null>(() => prepareState(videoId, settings.target));
+    const [offset, setOffset] = useState(() => preparedOffset(videoId, settings.target));
+    useEffect(() => {
+        const refresh = () => {
+            setPrepared(preparedLines(videoId, settings.target));
+            setPreparing(prepareState(videoId, settings.target));
+            setOffset(preparedOffset(videoId, settings.target));
+        };
+        refresh();
+        return onPreparedChange((id, target) => { if (id === videoId && target === settings.target) refresh(); });
+    }, [videoId, settings.target]);
+
+    // Where the video is (the subtitles follow it).
+    const [now, setNow] = useState(0);
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(live.current.playback()?.seconds ?? 0), 200);
+        return () => window.clearInterval(timer);
+    }, []);
+
+    // The live lines of this video, kept, so jumping back shows them again (a new video starts a new list).
+    const archive = useRef<{ video: string; lines: SubtitleLine[]; before: Set<string> }>({ video: videoId, lines: [], before: new Set() });
+    if (archive.current.video !== videoId) archive.current = { video: videoId, lines: [], before: new Set(lines.map((line) => line.id)) };
+    for (const line of lines) {
+        if (!line.final || !line.text.trim() || archive.current.before.has(line.id)) continue;
+        const kept = archive.current.lines;
+        const same = kept.findIndex((old) => old.id === line.id);
+        if (same >= 0) kept[same] = line;
+        // Heard again after jumping back: the line is there already.
+        else if (!kept.some((old) => Math.abs(old.at - line.at) < 2)) {
+            kept.push(line);
+            kept.sort((a, b) => a.at - b.at);
+        }
+    }
+    const heardLines: PreparedLine[] = archive.current.lines.map((line, index, all) => ({
+        start: line.at,
+        end: Math.min(all[index + 1]?.at ?? line.at + 5, line.at + 5),
+        text: line.original ?? line.text,
+        romanization: line.romanization ?? "",
+        translation: line.translation ?? "",
+    }));
+
+    // Prepared lines near this moment: then they are the subtitles, right on time.
+    const preparedNear = prepared.some((line) => Math.abs(line.start - now) < 120);
+    const preparedHere = useRef(false);
+    preparedHere.current = preparedNear;
+    const timed = (source: PreparedLine[]) => {
+        const { current, index } = linesAt(source, now);
+        const before = index > 0 ? source[current ? index - 1 : index] : undefined;
+        return [before, current].filter((line): line is PreparedLine => Boolean(line)).map(fromPrepared);
+    };
+    // Jumped back behind the newest live line: the live lines of that moment again.
+    const rewound = !preparedNear && heardLines.length > 0 && now < heardLines[heardLines.length - 1].start - 4;
+    const latest: ShownLine[] = preparedNear ? timed(prepared) : rewound ? timed(heardLines) : lines.filter((line) => line.text.trim()).slice(-2);
     // While the mouse is on a word, the lines stay put (new ones would move the word away).
-    const [held, setHeld] = useState<string[] | null>(null);
-    const latest = lines.filter((line) => line.text.trim()).slice(-2);
-    const shown = held ? held.map((id) => lines.find((line) => line.id === id)).filter((line): line is SubtitleLine => Boolean(line)) : latest;
-    const hold = (on: boolean) => setHeld(on ? (current) => current ?? latest.map((line) => line.id) : null);
+    const [held, setHeld] = useState<ShownLine[] | null>(null);
+    const shown = held ?? latest;
+    const hold = (on: boolean) => setHeld(on ? (current) => current ?? latest : null);
+
+    // All lines, to scroll back through and jump to.
+    const [showAll, setShowAll] = useState(false);
+    const allLines = prepared.length ? prepared : heardLines;
+    const currentIndex = linesAt(allLines, now).index;
+    const listElement = useRef<HTMLOListElement | null>(null);
+    const overList = useRef(false);
+    useEffect(() => {
+        if (!showAll || overList.current) return;
+        listElement.current?.querySelector(".isNow")?.scrollIntoView({ block: "nearest" });
+    }, [showAll, currentIndex]);
+    const ready = preparing && !preparing.running && preparing.done >= preparing.total;
 
     return (
         <div className="watchAlong">
@@ -268,9 +369,43 @@ export default function WatchAlong({
                     and leave “Also share tab audio” on.
                 </p>
             )}
-            {session && subtitleHost && createPortal(
+            <div className="watchPrepare">
+                {preparing?.running ? (
+                    <>
+                        <span>Preparing subtitles… {preparing.done}/{preparing.total} parts (about a minute each, four at a time)</span>
+                        <button type="button" onClick={() => cancelPreparing(videoId, settings.target)}>Stop</button>
+                    </>
+                ) : ready ? (
+                    <>
+                        <span>Subtitles ready ✓</span>
+                        <span className="watchOffset" title="If the subtitles come too early or too late">
+                            Timing
+                            <button type="button" onClick={() => setPreparedOffset(videoId, settings.target, offset - 0.5)}>−0.5 s</button>
+                            <b>{offset > 0 ? "+" : ""}{offset.toFixed(1)} s</b>
+                            <button type="button" onClick={() => setPreparedOffset(videoId, settings.target, offset + 0.5)}>+0.5 s</button>
+                        </span>
+                    </>
+                ) : (
+                    <>
+                        <button
+                            type="button"
+                            className="watchPrepareButton"
+                            onClick={() => prepareSubtitles(videoId, duration, settings.language, settings.target, now)}
+                            disabled={!duration}
+                            title="Gemini listens to the whole video ahead and writes the subtitles with pronunciation and translation: then they appear right on time"
+                        >
+                            {preparing && preparing.done > 0 ? `Finish preparing subtitles (${preparing.done}/${preparing.total} done)` : "Prepare subtitles"}
+                        </button>
+                        {preparing && preparing.failed > 0 && <span className="watchError">{preparing.failed} part(s) failed; try again.</span>}
+                        {!preparing && <span className="watchHint">Made ahead for the whole video: right on time, no delay, in {settings.language ? LANGUAGES.find(([code]) => code === settings.language)?.[1] : "the video's language"} with {settings.target}.</span>}
+                    </>
+                )}
+            </div>
+            {(session || prepared.length > 0) && subtitleHost && createPortal(
                 <div className="watchSubtitles" aria-live="polite">
-                    {shown.length === 0 && <p className="watchWaiting">Listening… subtitles appear a moment after something is said.</p>}
+                    {shown.length === 0 && (prepared.length
+                        ? <p className="watchWaiting">{preparedNear ? "…" : "Subtitles for this part are still being prepared."}</p>
+                        : <p className="watchWaiting">Listening… subtitles appear a moment after something is said.</p>)}
                     {shown.map((line, index) => (
                         <div key={line.id} className={`watchLine${index < shown.length - 1 ? " isOlder" : ""}${line.final ? "" : " isPartial"}`}>
                             {settings.original && (
@@ -282,6 +417,32 @@ export default function WatchAlong({
                             {settings.translation && line.translation && <p className="watchTranslation">{line.translation}</p>}
                         </div>
                     ))}
+                    {allLines.length > 0 && (
+                        <button type="button" className="watchAllToggle" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
+                            {showAll ? "Hide all lines" : `All lines (${allLines.length})`}
+                        </button>
+                    )}
+                    {showAll && (
+                        <ol
+                            className="watchAllLines"
+                            ref={listElement}
+                            onMouseEnter={() => { overList.current = true; }}
+                            onMouseLeave={() => { overList.current = false; }}
+                        >
+                            {allLines.map((line, index) => (
+                                <li key={`${line.start}-${index}`} className={index === currentIndex ? "isNow" : ""}>
+                                    <button type="button" onClick={() => onSeek(Math.max(0, line.start - 0.3))} title="Jump here in the video">
+                                        <span className="watchAllTime">{formatClock(line.start)}</span>
+                                        <span className="watchAllText">
+                                            {settings.original && <span>{line.text}</span>}
+                                            {settings.romanization && line.romanization && <small>{line.romanization}</small>}
+                                            {settings.translation && line.translation && <small>{line.translation}</small>}
+                                        </span>
+                                    </button>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
                 </div>,
                 subtitleHost,
             )}

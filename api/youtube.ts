@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { prepareSubtitles } from "./_watch.js";
 
 // Thin wrapper around the YouTube Data API v3 for the in-app viewer.
 // Quota per call: search 100 units, everything else 1 unit (10,000 per day free),
@@ -192,6 +193,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (action === "toggo-episodes" && /^VSE\d+$/.test(query.id ?? "")) {
             res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=604800");
             return res.status(200).json({ episodes: await toggoEpisodes(query.id!) });
+        }
+
+        // Subtitles made ahead for a stretch of a video (see api/_watch.ts); the same stretch is answered from the cache.
+        if (action === "subtitles" && /^[\w-]{11}$/.test(query.id ?? "")) {
+            const from = Math.max(0, Math.floor(Number(query.from) || 0));
+            const to = Math.floor(Number(query.to) || 0);
+            if (!(to > from && to - from <= 300)) return res.status(400).json({ error: "bad_range" });
+            const language = /^[a-z]{2}$/.test(query.lang ?? "") ? query.lang! : "";
+            const target = query.target === "German" ? "German" : "English";
+            const result = await prepareSubtitles(query.id!, from, to, language, target);
+            if ("unavailable" in result) return res.status(503).json({ error: "unavailable" });
+            res.setHeader("Cache-Control", "s-maxage=2592000, stale-while-revalidate=2592000");
+            return res.status(200).json(result);
         }
 
         if (action === "video" && query.id) {
