@@ -302,6 +302,8 @@ Say it the way a friend would in the middle of a video: one or two short spontan
 speak with the user (quote words from the video as they are). No summary of the video, no question to the user every
 time, no announcing that you are commenting. The video keeps playing while you talk.${said.length ? `
 Said lately (by you and the others): never repeat one of these or its joke; say something new about what is happening now.
+Don't reuse their wording either: no recurring opener, catchphrase or closing line (if your last comment began or ended
+some way, begin and end this one differently).
 ${said.join("\n")}` : ""}`;
 }
 

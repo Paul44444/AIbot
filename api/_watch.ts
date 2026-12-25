@@ -45,7 +45,9 @@ Decide whether one friend would naturally say something right now: a funny, surp
 questionable moment, a punchline, a new scene or topic, something a friend would know or have an opinion about, or a
 word or phrase worth pointing out to a language learner. How often to speak depends on what the user chose (below).
 Nobody sums up, and nobody repeats a point or joke that was already made: something new on screen or in what was said,
-or silence. Pick the friend whose personality fits the moment best
+or silence. Lines marked "(commented on already)" came before the last comment: react only to the lines after them (or
+to something clearly new on screen), never to the same quote or moment again, and never to a moment listed under
+"Commented on already" in other words. Pick the friend whose personality fits the moment best
 (the one the user talks with, unless another fits clearly better; when comments come often, let the others have their turn
 too, as a group of friends would), and say in one short line what they react to and how
 (e.g. "laughs about the guy dropping the duck", "explains what 排队 means and why queuing is a sign of a good place").`;
@@ -118,6 +120,7 @@ type MomentBody = {
     learning?: unknown;
     pace?: unknown;
     said?: unknown;
+    commented?: unknown;
 };
 
 /** How often the user wants the friends to comment. */
@@ -137,6 +140,7 @@ export async function watchMoment(body: MomentBody, res: VercelResponse) {
     // Without words (music, pictures only), what is on screen is enough.
     if (!friends.length || (!heard.length && !frame)) return res.status(200).json({ comment: false });
     const said = Array.isArray(body.said) ? body.said.slice(-8).map((line) => clip(line, 300)).filter(Boolean) : [];
+    const commented = Array.isArray(body.commented) ? body.commented.slice(-6).map((line) => clip(line, 300)).filter(Boolean) : [];
     const pace = PACES[clip(body.pace, 20)] ?? PACES.sometimes;
     const sinceLast = Number(body.sinceLast);
     const text = [
@@ -147,6 +151,7 @@ export async function watchMoment(body: MomentBody, res: VercelResponse) {
         `A friend last said something about the video ${Number.isFinite(sinceLast) ? `${Math.round(sinceLast)} seconds ago` : "not yet"}.`,
         pace,
         said.length ? `The friends said lately (never pick the same point or joke again; only something new, or silence):\n${said.join("\n")}` : "",
+        commented.length ? `Commented on already (the moments friends reacted to; none of these again):\n${commented.map((line) => `- ${line}`).join("\n")}` : "",
         heard.length ? `Heard lately:\n${heard.join("\n")}` : "Nothing was said lately (music or pictures only).",
     ].filter(Boolean).join("\n\n");
     try {

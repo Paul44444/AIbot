@@ -81,6 +81,17 @@ const PACE: Record<Exclude<Commentary, "off">, { gap: number; ask: number; lines
     very_often: { gap: 8, ask: 6, lines: 1, quiet: 12 },
 };
 
+/** Two short descriptions with mostly the same words (a moment that was commented on already). */
+function similar(a: string, b: string) {
+    const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+    const x = words(a);
+    const y = words(b);
+    if (!x.size || !y.size) return false;
+    let shared = 0;
+    for (const word of x) if (y.has(word)) shared += 1;
+    return shared / Math.min(x.size, y.size) >= 0.7;
+}
+
 export function formatClock(seconds: number) {
     const total = Math.max(0, Math.floor(seconds));
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
@@ -155,6 +166,11 @@ export async function startWatchAlong(options: WatchAlongOptions) {
     let lastAsk = -Infinity;
     let heardSinceAsk = 0;
     let sceneChanged = false;
+    // In which order lines (said or seen) arrived, so a comment is asked about what came after the last one.
+    const arrival = new WeakMap<object, number>();
+    let arrived = 0;
+    let commentedUpTo = 0;
+    const commented: string[] = [];
     let asking = false;
     let ended = false;
     let commentTimer = 0;
@@ -292,7 +308,9 @@ export async function startWatchAlong(options: WatchAlongOptions) {
             const what = (result.what ?? "").trim();
             if (!what || signal.aborted) return;
             const text = result.sound?.trim() ? `${what} (Sound: ${result.sound.trim()})` : what;
-            seen.push({ at: clip.from, text });
+            const seenLine = { at: clip.from, text };
+            arrival.set(seenLine, ++arrived);
+            seen.push(seenLine);
             if (seen.length > 40) seen.splice(0, seen.length - 40);
             seenClips.push({ from: clip.from, to, video, what, sound: result.sound?.trim() ?? "", notable: Boolean(result.notable), sudden: clip.sudden.length > 0 });
             if (seenClips.length > 30) seenClips.splice(0, seenClips.length - 30);
@@ -391,29 +409,38 @@ export async function startWatchAlong(options: WatchAlongOptions) {
         const pace = PACE[commentary];
         if (now - lastComment < pace.gap || now - lastAsk < pace.ask) return;
         if (heardSinceAsk < pace.lines && !sceneChanged && now - lastAsk < pace.quiet) return;
+        // Nothing new since the last comment (no line said or seen, no new scene): another one would only repeat it.
+        if (arrived <= commentedUpTo && !sceneChanged) return;
         asking = true;
+        const upTo = arrived;
         lastAsk = now;
         heardSinceAsk = 0;
         sceneChanged = false;
         try {
             const still = frame();
+            const heard = [
+                ...lines.filter((line) => line.final).slice(-20),
+                ...seen.slice(-6).map((line) => ({ ...line, text: `(on screen) ${line.text}`, order: arrival.get(line) })),
+            ].map((line) => ({ at: line.at, text: `[${formatClock(line.at)}] ${line.text}`, fresh: (("order" in line ? line.order : arrival.get(line)) ?? 0) > commentedUpTo }))
+                .sort((a, b) => a.at - b.at);
             const moment = await brain<{ comment?: boolean; who?: CharacterId; about?: string }>({
                 task: "moment",
                 friends: CHARACTERS.map(({ id, name, summary }) => ({ id, name, summary })),
                 addressee: options.addressee(),
                 video: options.video(),
-                heard: [
-                    ...lines.filter((line) => line.final).slice(-20).map((line) => ({ at: line.at, text: `[${formatClock(line.at)}] ${line.text}` })),
-                    ...seen.slice(-6).map((line) => ({ at: line.at, text: `[${formatClock(line.at)}] (on screen) ${line.text}` })),
-                ].sort((a, b) => a.at - b.at).map((line) => line.text),
+                heard: heard.map((line) => line.fresh || !Number.isFinite(lastComment) ? line.text : `${line.text} (commented on already)`),
+                commented: commented.slice(-6),
                 frame: still,
                 sinceLast: Number.isFinite(lastComment) ? now - lastComment : undefined,
                 pace: commentary,
                 said: options.recentTalk(),
                 learning: options.learning(),
             }, signal);
-            if (moment.comment && moment.who && moment.about && !signal.aborted && options.playback()?.playing) {
+            if (moment.comment && moment.who && moment.about && !signal.aborted && options.playback()?.playing
+                && !commented.slice(-6).some((before) => similar(before, moment.about!))) {
                 lastComment = performance.now() / 1000;
+                commentedUpTo = upTo;
+                commented.push(moment.about);
                 options.onMoment(moment.who, moment.about, still);
             }
         } catch {
@@ -490,6 +517,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
             }
             line.text = text;
             line.final = true;
+            arrival.set(line, ++arrived);
             publish();
             options.onHeard(`[${formatClock(line.at)}] ${text}`);
             heardSinceAsk += 1;

@@ -335,6 +335,8 @@ export class GroupConversation {
     private videoHeard: string[] = [];
     /** Watching along: a still of the video, shown with the next comment of a character with their own model. */
     private videoFrame: string | null = null;
+    /** Watching along: the last item of a video comment's input (what to react to now). */
+    private videoCue: string | null = null;
     /** Who just commented on the video by themselves: the others don't raise their hands after that (the video plays on). */
     private videoCommenter: CharacterId | null = null;
     /**
@@ -726,6 +728,7 @@ export class GroupConversation {
         this.videoPosition = position;
         this.videoHeard = [];
         this.videoFrame = null;
+        this.videoCue = null;
         const line = context ?? "[Video] The user closed the video.";
         if (!this.patients) for (const id of this.ready.keys()) this.inject(id, line);
     }
@@ -808,6 +811,8 @@ export class GroupConversation {
         const instructions = videoCommentInstructions(CHARACTER_BY_ID[id], this.settingsWithMemory(), about, this.recentCharacterLines(6), this.hasBrain(id));
         if (this.hasBrain(id)) {
             this.videoFrame = frame;
+            // The talk would otherwise end with this character's own last comment, and a model tends to say it again.
+            this.videoCue = `[The video plays on${this.videoPosition?.() ? `, now at ${this.videoPosition?.()}` : ""}] Your new comment, about: ${about}`;
             void this.think(id, { instructions, quick: true });
             return;
         }
@@ -1660,6 +1665,10 @@ export class GroupConversation {
             input.push(line.speaker === name
                 ? { role: "assistant", content: line.text }
                 : { role: "user", content: `[${line.speaker}]: ${line.text}` });
+        }
+        if (this.videoCue) {
+            input.push({ role: "user", content: this.videoCue });
+            this.videoCue = null;
         }
         return input;
     }
