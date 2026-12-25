@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { prepareSubtitles } from "./_watch.js";
+import { prepareSubtitles, translateSearch } from "./_watch.js";
 
 // Thin wrapper around the YouTube Data API v3 for the in-app viewer.
 // Quota per call: search 100 units, everything else 1 unit (10,000 per day free),
@@ -232,12 +232,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (action === "search" && query.q?.trim()) {
             res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
-            const params: Record<string, string> = { part: "id", type: "video", q: query.q.slice(0, 200), maxResults: "24", safeSearch: "moderate" };
+            // Videos in another language (learning it): the search is translated first, and YouTube prefers that language.
+            const videoLanguage = /^[a-z]{2}$/.test(query.in ?? "") ? query.in! : "";
+            const q = videoLanguage ? await translateSearch(query.q.slice(0, 200), videoLanguage).catch(() => query.q!.slice(0, 200)) : query.q.slice(0, 200);
+            const params: Record<string, string> = { part: "id", type: "video", q, maxResults: "24", safeSearch: "moderate" };
             if (query.pageToken) params.pageToken = query.pageToken;
-            if (/^[a-z]{2}$/.test(query.lang ?? "")) params.relevanceLanguage = query.lang!;
+            if (videoLanguage) params.relevanceLanguage = videoLanguage === "zh" ? "zh-Hans" : videoLanguage;
+            else if (/^[a-z]{2}$/.test(query.lang ?? "")) params.relevanceLanguage = query.lang!;
             const found = await youtube<{ items: { id: { videoId: string } }[]; nextPageToken?: string }>("search", params);
             const videos = await details(found.items.map((item) => item.id.videoId).filter(Boolean));
-            return res.status(200).json({ videos: videos.map(summary), nextPageToken: found.nextPageToken ?? null });
+            return res.status(200).json({ videos: videos.map(summary), nextPageToken: found.nextPageToken ?? null, searched: videoLanguage ? q : null });
         }
 
         if (action === "feed" && query.character && FEEDS[query.character]) {

@@ -374,3 +374,17 @@ export async function prepareSubtitles(id: string, from: number, to: number, lan
         .sort((a, b) => a.start - b.start);
     return { lines, tokens: (answer.usage?.promptTokenCount ?? 0) + (answer.usage?.candidatesTokenCount ?? 0) };
 }
+
+/** A YouTube search typed in one language, as people search in another (e.g. "world trade center" → "世界贸易中心"). */
+export async function translateSearch(text: string, language: string) {
+    const result = await ask(
+        `You turn a YouTube search into the search a native speaker of the target language would type to find videos
+on that topic in their own language (Chinese: simplified characters). Keep names that are usually left as they are.
+Return only the search words.`,
+        `Target language (ISO 639-1): ${language}\nSearch: ${text}`,
+        "search",
+        { type: "object", additionalProperties: false, required: ["search"], properties: { search: { type: "string" } } },
+        100,
+    );
+    return clip(result.search, 200) || text;
+}

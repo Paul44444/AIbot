@@ -60,6 +60,12 @@ async function api<T>(params: Record<string, string>): Promise<T> {
 
 const region = (navigator.language.split("-")[1] ?? "US").toUpperCase();
 const language = navigator.language.split("-")[0];
+/** Search for videos in this language (learning it): what you type is translated first. */
+const SEARCH_LANGUAGES: [string, string][] = [
+    ["", "Any language"], ["zh", "中文"], ["ja", "日本語"], ["ko", "한국어"], ["en", "English"], ["es", "Español"],
+    ["fr", "Français"], ["de", "Deutsch"], ["it", "Italiano"], ["pt", "Português"], ["ru", "Русский"],
+];
+const SEARCH_LANGUAGE_KEY = "youtubeSearchLanguage";
 
 function compactViews(views: number | null) {
     if (views === null) return "";
@@ -123,8 +129,15 @@ export default function YouTubePanel({
     recentTalk: () => string[];
 }) {
     const [query, setQuery] = useState("");
+    const [searchLanguage, setSearchLanguage] = useState(() => {
+        try {
+            return localStorage.getItem(SEARCH_LANGUAGE_KEY) ?? "";
+        } catch {
+            return "";
+        }
+    });
     const [tab, setTab] = useState<Tab | null>(request?.feed ?? "trending");
-    const [results, setResults] = useState<{ title: string; videos: VideoSummary[]; nextPageToken?: string | null; q?: string } | null>(null);
+    const [results, setResults] = useState<{ title: string; videos: VideoSummary[]; nextPageToken?: string | null; q?: string; searched?: string | null } | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<ApiError | null>(null);
     const [video, setVideo] = useState<VideoDetails | null>(null);
@@ -199,12 +212,19 @@ export default function YouTubePanel({
         if (id) return openVideo(id);
         if (!text.trim()) return;
         void run(async () => {
-            const params: Record<string, string> = { action: "search", q: text.trim(), lang: language };
+            // More results of a translated search: the same translated words (YouTube's page token belongs to them).
+            const translated = pageToken ? results?.searched : null;
+            const params: Record<string, string> = translated
+                ? { action: "search", q: translated, lang: searchLanguage || language }
+                : { action: "search", q: text.trim(), lang: language, ...(searchLanguage ? { in: searchLanguage } : {}) };
             if (pageToken) params.pageToken = pageToken;
-            const data = await api<{ videos: VideoSummary[]; nextPageToken: string | null }>(params);
+            const data = await api<{ videos: VideoSummary[]; nextPageToken: string | null; searched?: string | null }>(params);
             setResults((previous) => ({
-                title: `Results for “${text.trim()}”`,
+                title: pageToken && previous ? previous.title : data.searched && data.searched !== text.trim()
+                    ? `Results for “${text.trim()}” (searched as “${data.searched}”)`
+                    : `Results for “${text.trim()}”`,
                 q: text.trim(),
+                searched: translated ?? data.searched ?? null,
                 videos: pageToken && previous ? [...previous.videos, ...data.videos] : data.videos,
                 nextPageToken: data.nextPageToken,
             }));
@@ -283,6 +303,18 @@ export default function YouTubePanel({
                         placeholder="Search YouTube or paste a link"
                         aria-label="Search YouTube or paste a link"
                     />
+                    <select
+                        className="ytSearchLanguage"
+                        value={searchLanguage}
+                        onChange={(event) => {
+                            setSearchLanguage(event.target.value);
+                            try { localStorage.setItem(SEARCH_LANGUAGE_KEY, event.target.value); } catch { /* only for this visit */ }
+                        }}
+                        title="Videos in this language: type in any language, the search is translated"
+                        aria-label="Videos in language"
+                    >
+                        {SEARCH_LANGUAGES.map(([code, name]) => <option key={code} value={code}>{code ? `Videos in ${name}` : name}</option>)}
+                    </select>
                     <button type="submit" aria-label="Search"><Search size={17} /></button>
                 </form>
                 <button type="button" className="ytIconButton" onClick={onClose} title="Close YouTube" aria-label="Close YouTube">
