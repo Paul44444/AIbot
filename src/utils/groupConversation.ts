@@ -732,6 +732,8 @@ export class GroupConversation {
         this.videoCue = null;
         const line = context ?? "[Video] The user closed the video.";
         if (!this.patients) for (const id of this.ready.keys()) this.inject(id, line);
+        // The memory notes what was watched together, so the views the friends formed about it have something to hang on.
+        if (context && !this.patients) remember("[Video]", context.split("\n")[0].replace(/^\[Video\]\s*/, "").slice(0, 300));
     }
 
     setWatchTalk(talk: { still: () => string | null } | null) {

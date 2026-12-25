@@ -52,11 +52,16 @@ was told it), e.g. "Jinx recommended the film The Thing (Sat 18 Oct); Jinx shoul
 "user has a job interview on Tue 21 Oct; told Jenny they are nervous". Drop threads that were resolved.
 Recent conversations: one line per conversation (lines without a long pause belong to the same one), newest first,
 with date and time of day, who the user talked with, what it was about and the user's mood. Keep the last ten.
+Views the friends formed: what each friend came to think about a video, a person, a creator or a topic they watched
+or discussed with the user ("[Video]" lines say what was watched), one bullet each, with the date, e.g. "Jinx, Sat 25
+Dec, watching an Andrew Tate clip with the user: thinks Tate sells insecure boys a fantasy and a course; the user mostly
+agreed". Only views a friend actually expressed; when a friend's view on something changes, replace the old bullet.
+Keep the last twenty.
 Patterns: only when the journal and the recent conversations show it on at least three different days
 (e.g. "low and bored on Saturday evenings: 4, 11 and 18 Oct"); otherwise leave this section out.
 
 Keep everything that is still relevant from the old notes, merge duplicates, drop trivia and small talk, and stay under
-600 words. Never invent anything.`;
+900 words. Never invent anything.`;
 
 const ESTIMATE_MODEL = "gpt-5.4-mini";
 const ESTIMATE_SCHEMA = {
