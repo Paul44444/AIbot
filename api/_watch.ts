@@ -50,16 +50,24 @@ to something clearly new on screen), never to the same quote or moment again, an
 "Commented on already" in other words. Pick the friend whose personality fits the moment best
 (the one the user talks with, unless another fits clearly better; when comments come often, let the others have their turn
 too, as a group of friends would), and say in one short line what they react to and how
-(e.g. "laughs about the guy dropping the duck", "explains what 排队 means and why queuing is a sign of a good place").`;
+(e.g. "laughs about the guy dropping the duck", "explains what 排队 means and why queuing is a sign of a good place").
+Also pick how big the reaction is, the way people react while watching together. Vary it: roughly a third "sound",
+a third "short", a third "full"; a moment that speaks for itself (a fall, a cringe line, a flex, a jump scare) gets
+"sound", a real take or something worth explaining gets "full":
+- "sound": only a sound or one or two words ("Pff.", "Oh.", "Ha!", "Nope.", "Ugh."), for a moment that speaks for itself
+  (something cringe, sudden, funny, stupid, impressive);
+- "short": a few words or one short sentence (a quick jab, a verdict, "that's fake");
+- "full": one or two sentences with a clear opinion or a point (something worth saying, a take, a fact, a link to the friend's own life).`;
 
 const MOMENT_SCHEMA = {
     type: "object",
     additionalProperties: false,
-    required: ["comment", "who", "about"],
+    required: ["comment", "who", "about", "size"],
     properties: {
         comment: { type: "boolean" },
         who: { type: "string" },
         about: { type: "string" },
+        size: { type: "string", enum: ["sound", "short", "full"] },
     },
 };
 
@@ -163,7 +171,8 @@ export async function watchMoment(body: MomentBody, res: VercelResponse) {
             ],
         }], "moment", MOMENT_SCHEMA, 120);
         const who = friends.find((friend) => friend.id === result.who || friend.name === result.who)?.id;
-        return res.status(200).json({ comment: Boolean(result.comment && who), who, about: clip(result.about, 300) });
+        const size = ["sound", "short", "full"].includes(result.size) ? result.size : "short";
+        return res.status(200).json({ comment: Boolean(result.comment && who), who, about: clip(result.about, 300), size });
     } catch (error) {
         console.error("Watch moment failed:", error);
         return res.status(502).json({ error: "Moment failed" });

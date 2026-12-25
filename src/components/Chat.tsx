@@ -2808,7 +2808,7 @@ ${topicGuidance}
                         addressee={addressee}
                         onHeard={(line) => groupRef.current?.noteVideoHeard(line)}
                         onSeen={(line, notable) => groupRef.current?.noteVideoSeen(line, notable)}
-                        onMoment={(who, about, frame) => void ensureGroup().commentOnVideo(who, about, frame).catch((error) => console.error("Video comment failed:", error))}
+                        onMoment={(who, about, frame, size) => void ensureGroup().commentOnVideo(who, about, frame, size).catch((error) => console.error("Video comment failed:", error))}
                         onClose={() => {
                             setYoutubeOpen(false);
                             setVideo(null);

@@ -1,3 +1,4 @@
+import type { CommentSize } from "./watchAlong";
 import { watchElement } from "./voiceMeter";
 import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
@@ -804,11 +805,11 @@ export class GroupConversation {
     }
 
     /** Watching along: a character says something about the moment the video is at. */
-    async commentOnVideo(id: CharacterId, about: string, frame: string | null) {
+    async commentOnVideo(id: CharacterId, about: string, frame: string | null, size: CommentSize = "short") {
         // Not over someone else (or while the user is being answered).
         if (this.speaking || this.voicing || this.thinking.size || this.sketching || this.patients) return;
         this.videoCommenter = id;
-        const instructions = videoCommentInstructions(CHARACTER_BY_ID[id], this.settingsWithMemory(), about, this.recentCharacterLines(6), this.hasBrain(id));
+        const instructions = videoCommentInstructions(CHARACTER_BY_ID[id], this.settingsWithMemory(), about, this.recentCharacterLines(6), this.hasBrain(id), size);
         if (this.hasBrain(id)) {
             this.videoFrame = frame;
             // The talk would otherwise end with this character's own last comment, and a model tends to say it again.

@@ -62,7 +62,7 @@ export type WatchAlongOptions = {
     learning: () => boolean;
     onLines: (lines: SubtitleLine[]) => void;
     onHeard: (line: string) => void;
-    onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    onMoment: (who: CharacterId, about: string, frame: string | null, size: CommentSize) => void;
     /** What the video model saw in the last clip (a timestamped line), and whether it is worth a reaction. */
     onSeen?: (line: string, notable: boolean) => void;
     onSeeing?: (status: SeeingStatus) => void;
@@ -75,6 +75,9 @@ const MAX_LINES = 80;
  * and how many new lines of the video make a moment worth asking about (or a scene change; without either, a quiet
  * stretch is still looked at after `quiet` seconds, for what is on screen).
  */
+/** How big a reaction to the video is: a sound, a few words, or a sentence or two with a point. */
+export type CommentSize = "sound" | "short" | "full";
+
 const PACE: Record<Exclude<Commentary, "off">, { gap: number; ask: number; lines: number; quiet: number }> = {
     sometimes: { gap: 60, ask: 15, lines: 2, quiet: 60 },
     often: { gap: 20, ask: 9, lines: 1, quiet: 25 },
@@ -423,7 +426,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
                 ...seen.slice(-6).map((line) => ({ ...line, text: `(on screen) ${line.text}`, order: arrival.get(line) })),
             ].map((line) => ({ at: line.at, text: `[${formatClock(line.at)}] ${line.text}`, fresh: (("order" in line ? line.order : arrival.get(line)) ?? 0) > commentedUpTo }))
                 .sort((a, b) => a.at - b.at);
-            const moment = await brain<{ comment?: boolean; who?: CharacterId; about?: string }>({
+            const moment = await brain<{ comment?: boolean; who?: CharacterId; about?: string; size?: CommentSize }>({
                 task: "moment",
                 friends: CHARACTERS.map(({ id, name, summary }) => ({ id, name, summary })),
                 addressee: options.addressee(),
@@ -444,7 +447,7 @@ export async function startWatchAlong(options: WatchAlongOptions) {
                 commented.push(moment.about);
                 options.onMoment(moment.who, again
                     ? `${moment.about} (a moment you commented on just before: don't say that again, take the thought further)`
-                    : moment.about, still);
+                    : moment.about, still, moment.size ?? "short");
             }
         } catch {
             // A missed moment is no loss; the next line asks again.

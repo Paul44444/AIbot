@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, MicOff, Search, Sparkles, X } from "
 import { formatTime, videoIdFromUrl, type VideoDetails, type VideoPlayback, type VideoSummary } from "../types/youtube";
 import { CHARACTERS, CHARACTER_BY_ID, type CharacterId } from "../data/characters";
 import WatchAlong from "./WatchAlong";
+import type { CommentSize } from "../utils/watchAlong";
 
 /** Opening the viewer from a character's PC: their feed, maybe a video right away. */
 export type YouTubeRequest = { feed: CharacterId; videoId?: string; nonce: number };
@@ -115,7 +116,7 @@ export default function YouTubePanel({
     /** Watching along: a line the video just said, and a moment a friend would comment on. */
     onHeard: (line: string) => void;
     onSeen?: (line: string, notable: boolean) => void;
-    onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    onMoment: (who: CharacterId, about: string, frame: string | null, size: CommentSize) => void;
     /** Watching along: "tab" hears the video by itself (the microphone stays free for talking), "microphone" through it. */
     onWatchingChange: (mode: "tab" | "microphone" | null) => void;
     /** What the friends said lately (watching along: so comments don't repeat). */

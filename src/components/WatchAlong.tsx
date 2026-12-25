@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
-import { formatClock, startWatchAlong, tabShared, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
+import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { lookupWordInfo, type WordInfo } from "../utils/wordLookup";
 
 // Under the YouTube player: "Watch along" lets the characters watch live (see utils/watchAlong), with
@@ -85,7 +85,7 @@ export default function WatchAlong({
     /** A character is talking (their voice is in this tab too and must not be written down). */
     speaking: boolean;
     onHeard: (line: string) => void;
-    onMoment: (who: CharacterId, about: string, frame: string | null) => void;
+    onMoment: (who: CharacterId, about: string, frame: string | null, size: CommentSize) => void;
     onSeen?: (line: string, notable: boolean) => void;
     /** Watching along started (with the tab's own sound, or through the microphone) or ended. */
     /** What the friends said lately. */
@@ -133,7 +133,7 @@ export default function WatchAlong({
                 onSeeing: setSeeing,
                 onHeard: (line) => live.current.onHeard(line),
                 onSeen: (line, notable) => live.current.onSeen?.(line, notable),
-                onMoment: (who, about, frame) => live.current.onMoment(who, about, frame),
+                onMoment: (who, about, frame, size) => live.current.onMoment(who, about, frame, size),
                 onEnded: (reason) => {
                     setSession(null);
                     setSeeing(null);
