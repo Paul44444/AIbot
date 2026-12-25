@@ -289,6 +289,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: "bad_request" });
     } catch (error) {
         if (error instanceof QuotaError) return res.status(429).json({ error: "quota" });
+        // Gemini's daily limit (free tier: a few requests a day per model) is used up.
+        if (/^429 [\s\S]*quota/i.test(String((error as Error)?.message))) {
+            console.warn("Gemini quota used up:", String((error as Error).message).slice(0, 300));
+            return res.status(429).json({ error: "gemini_quota" });
+        }
         console.error("YouTube API failed:", error);
         return res.status(502).json({ error: "youtube_failed" });
     }

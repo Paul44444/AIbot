@@ -454,7 +454,12 @@ export default function WatchAlong({
                 </p>
             )}
             <div className="watchPrepare">
-                {preparing?.running ? (
+                {preparing?.quota ? (
+                    <span className="watchError">
+                        Gemini's daily limit is used up (the free plan allows only a few requests a day), so subtitles can't be
+                        prepared right now; the live subtitles go on. Tried again in a quarter of an hour.
+                    </span>
+                ) : preparing?.running ? (
                     <>
                         <span>Preparing subtitles… {percent}% (from where you are, then onwards)</span>
                         <button type="button" onClick={() => cancelPreparing(videoId, settings.target)}>Stop</button>

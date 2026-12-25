@@ -19,7 +19,11 @@ type Stored = {
 };
 
 /** How far preparing has got, in seconds of the video. */
-export type PrepareState = { done: number; total: number; running: boolean; failed: number };
+export type PrepareState = { done: number; total: number; running: boolean; failed: number; quota: boolean };
+
+/** Until when Gemini's daily limit is used up (then nothing is asked; the live subtitles go on). */
+let quotaUntil = 0;
+const QUOTA_PAUSE = 15 * 60 * 1000;
 
 type Range = [number, number];
 
@@ -157,13 +161,14 @@ export function setPreparedOffset(id: string, target: string, offset: number) {
 export function prepareState(id: string, target: string): PrepareState | null {
     const job = jobs.get(key(id, target));
     const stored = read(id, target);
-    if (!stored && !job) return null;
+    if (!stored && !job) return Date.now() < quotaUntil ? { done: 0, total: 1, running: false, failed: 0, quota: true } : null;
     const total = Math.round(Math.max(1, stored?.duration ?? job?.duration ?? 1));
     return {
         done: Math.min(total, coveredSeconds(coveredRanges(stored))),
         total,
         running: Boolean(job),
         failed: job?.failed ?? 0,
+        quota: Date.now() < quotaUntil,
     };
 }
 
@@ -186,6 +191,7 @@ export function onPreparedChange(listener: (id: string, target: string) => void)
  */
 export function prepareSubtitles(id: string, duration: number, language: string, target: string, from = 0, ahead = Infinity, soon = true) {
     const name = key(id, target);
+    if (Date.now() < quotaUntil) return;
     const running = jobs.get(name);
     if (running) {
         running.ahead = Math.max(running.ahead, ahead);
@@ -239,6 +245,14 @@ export function prepareSubtitles(id: string, duration: number, language: string,
         for (let attempt = 0; attempt < 2; attempt++) {
             try {
                 const response = await fetch(`/api/youtube?${params}`, { signal: job.abort.signal });
+                if (response.status === 429) {
+                    // The daily limit: nothing more is asked for a while (asking again would only fail).
+                    quotaUntil = Date.now() + QUOTA_PAUSE;
+                    job.abort.abort();
+                    job.queue = [];
+                    emit(id, target);
+                    return;
+                }
                 if (!response.ok) throw new Error(String(response.status));
                 const { lines } = await response.json() as { lines: PreparedLine[] };
                 const latest = read(id, target) ?? stored;

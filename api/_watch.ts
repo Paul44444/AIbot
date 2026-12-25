@@ -366,6 +366,7 @@ export async function prepareSubtitles(id: string, from: number, to: number, lan
             answer = await once(models[index]);
             break;
         } catch (error) {
+            // Overloaded, or this model's daily limit used up: the next model has its own.
             const busy = /^(429|500|503) /.test(String((error as Error).message));
             if (!busy || index === models.length - 1) throw error;
             console.warn(`Subtitles: ${models[index]} busy, asking ${models[index + 1]}:`, (error as Error).message.slice(0, 120));
