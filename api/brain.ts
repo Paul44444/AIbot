@@ -25,7 +25,8 @@ const MODELS = new Set(["gpt-6.1-sol", ...CLAUDE_MODELS]);
 const FALLBACK_MODEL = "gpt-6.1-sol";
 /** Answers for the GPT models when OpenAI can't be reached. */
 const OPENAI_STAND_IN = "claude-sonnet-5-5";
-const MAX_INSTRUCTIONS = 30_000;
+// A character with a detailed life story (Jinx) plus memory, calendar and a video comment runs to some 40,000.
+const MAX_INSTRUCTIONS = 80_000;
 const MAX_INPUT_ITEMS = 200;
 
 type Body = {
