@@ -773,6 +773,25 @@ button:focus-visible {
 .watchSubtitleHost { margin-top: 8px; }
 .watchSubtitleHost:empty { display: none; }
 .watchSubtitles { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 64px; text-align: center; text-shadow: 0 1px 3px #000; }
+.prepareTimeline { align-self: stretch; order: -1; margin: 0 0 6px; text-shadow: none; }
+.prepareTrack { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); cursor: pointer; overflow: hidden; }
+.prepareTrack:hover { height: 8px; margin-top: -1px; margin-bottom: -1px; }
+.prepareTrack > span { position: absolute; top: 0; bottom: 0; }
+.prepareQueued { background: rgba(255, 255, 255, 0.22); }
+.prepareDone { background: #3fbf6f; }
+.prepareWorking {
+    background: repeating-linear-gradient(-45deg, #f0b43c 0 6px, #c98a1c 6px 12px);
+    background-size: 17px 17px;
+    animation: prepareWorking 0.9s linear infinite;
+}
+@keyframes prepareWorking { to { background-position: 17px 0; } }
+@media (prefers-reduced-motion: reduce) { .prepareWorking { animation: none; } }
+.prepareNow { width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 4px rgba(0, 0, 0, 0.8); }
+.prepareLabels { position: relative; height: 14px; margin-top: 2px; color: rgba(255, 255, 255, 0.55); font-size: 10px; font-variant-numeric: tabular-nums; }
+.prepareLabels > span { position: absolute; transform: translateX(-50%); }
+.prepareLabels > span:first-child { transform: none; }
+.prepareLabels > span:last-child { transform: translateX(-100%); }
+.prepareStatus { margin: 2px 0 0; color: #f0c46a; font-size: 12px; text-align: left; }
 .watchLine { padding: 4px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.62); }
 .watchWaiting { margin: 0; padding: 3px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.5); color: rgba(255, 255, 255, 0.55); font-size: 13px; }
 .watchLine.isOlder { opacity: 0.5; }

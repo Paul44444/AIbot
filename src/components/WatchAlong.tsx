@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
 import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
-import { lookupWordInfo, type WordInfo } from "../utils/wordLookup";
+import { loadDictionaryFor, lookupWordInfo, refineChineseSegments, type WordInfo } from "../utils/wordLookup";
 import {
     cancelPreparing,
     linesAt,
@@ -13,6 +13,7 @@ import {
     preparedLines,
     preparedOffset,
     preparedRanges,
+    preparingProgress,
     setPreparedOffset,
     type PrepareState,
     type PreparedLine,
@@ -54,16 +55,27 @@ function loadSettings(): Settings {
 function Words({ text, language, onHover }: { text: string; language: string; onHover: (on: boolean) => void }) {
     const [word, setWord] = useState<{ text: string; info?: WordInfo } | null>(null);
     const segmenter = useRef(new Intl.Segmenter(language || undefined, { granularity: "word" }));
+    // The browser's split first; for Chinese, mended by the dictionary once its sections are there.
+    const [parts, setParts] = useState<{ segment: string; isWordLike?: boolean }[]>(() => Array.from(segmenter.current.segment(text)));
+    useEffect(() => {
+        const split = Array.from(segmenter.current.segment(text));
+        setParts(split);
+        let current = true;
+        void loadDictionaryFor(text).then((chinese) => { if (chinese && current) setParts(refineChineseSegments(split)); });
+        return () => { current = false; };
+    }, [text]);
     const show = (segment: string) => {
         onHover(true);
         setWord({ text: segment });
         lookupWordInfo(segment, text)
             .then((info) => setWord((current) => current?.text === segment ? { text: segment, info } : current))
-            .catch(() => {});
+            .catch(() => setWord((current) => current?.text === segment
+                ? { text: segment, info: { word: segment, pronunciation: "", translation: "no translation found, hover again to retry" } }
+                : current));
     };
     return (
         <span className="watchWords" onMouseLeave={() => { setWord(null); onHover(false); }}>
-            {Array.from(segmenter.current.segment(text)).map((part, index) => part.isWordLike
+            {parts.map((part, index) => part.isWordLike
                 ? <span key={index} className="watchWord" onMouseEnter={() => show(part.segment)} onClick={() => show(part.segment)}>{part.segment}</span>
                 : <span key={index}>{part.segment}</span>)}
             {word && (
@@ -73,6 +85,55 @@ function Words({ text, language, onHover }: { text: string; language: string; on
                 </span>
             )}
         </span>
+    );
+}
+
+/**
+ * A thin timeline under the video: which parts have their subtitles ready (green), which are being prepared now
+ * (amber, with a guess of how long it still takes) and which come next. A click jumps there.
+ */
+function PrepareTimeline({ duration, now, ranges, progress, onSeek }: {
+    duration: number;
+    now: number;
+    ranges: [number, number][];
+    progress: ReturnType<typeof preparingProgress>;
+    onSeek: (seconds: number) => void;
+}) {
+    const at = (seconds: number) => `${Math.min(100, Math.max(0, (seconds / duration) * 100))}%`;
+    const span = (from: number, to: number) => ({ left: at(from), width: `calc(${at(to)} - ${at(from)})` });
+    const working = progress?.working ?? [];
+    // The part that matters most: the one being prepared nearest after where the video is.
+    const focus = [...working].sort((a, b) => (a.to < now ? 1e9 : Math.abs(a.from - now)) - (b.to < now ? 1e9 : Math.abs(b.from - now)))[0];
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((part) => part * duration);
+    return (
+        <div className="prepareTimeline">
+            <div
+                className="prepareTrack"
+                onClick={(event) => {
+                    const box = event.currentTarget.getBoundingClientRect();
+                    onSeek(Math.max(0, ((event.clientX - box.left) / box.width) * duration));
+                }}
+                title="Subtitles: green ready, amber being prepared, grey next. Click to jump."
+            >
+                {(progress?.queued ?? []).map(([from, to]) => <span key={`q${from}`} className="prepareQueued" style={span(from, to)} />)}
+                {ranges.map(([from, to]) => <span key={`r${from}`} className="prepareDone" style={span(from, to)} />)}
+                {working.map((part) => (
+                    <span key={`w${part.from}`} className="prepareWorking" style={span(part.from, part.to)}
+                        title={`${formatClock(part.from)}–${formatClock(part.to)}: about ${part.left} s left`} />
+                ))}
+                <span className="prepareNow" style={{ left: at(now) }} />
+            </div>
+            <div className="prepareLabels">
+                {ticks.map((tick, index) => <span key={index} style={{ left: at(tick) }}>{formatClock(tick)}</span>)}
+            </div>
+            {focus && (
+                <p className="prepareStatus">
+                    Preparing subtitles {formatClock(focus.from)}–{formatClock(focus.to)}
+                    {focus.left > 0 ? ` · about ${focus.left} s left` : " · almost there"}
+                    {working.length > 1 ? ` (+${working.length - 1} more at once)` : ""}
+                </p>
+            )}
+        </div>
     );
 }
 
@@ -304,21 +365,21 @@ export default function WatchAlong({
         if (!showAll || overList.current) return;
         listElement.current?.querySelector(".isNow")?.scrollIntoView({ block: "nearest" });
     }, [showAll, currentIndex]);
-    // While watching along, the subtitles are prepared by themselves from where the video is, in short stretches
-    // first, then kept about ten minutes ahead (not the whole video, which may be left after a minute). After a
-    // jump, from there.
+    // As soon as a video is open, its subtitles are prepared by themselves from where the video is, in short
+    // stretches first, then kept about ten minutes ahead (not the whole video, which may be left after a minute).
+    // After a jump, from there.
     const autoStarted = useRef(0);
     const second = Math.floor(now);
     let preparedUntil = now;
     for (const [from, to] of ranges) if (from - 1 <= preparedUntil && to > preparedUntil) preparedUntil = to;
     const needsMore = !preparedNear || (preparedUntil - now < AUTO_LOW && preparedUntil < duration - 2);
     useEffect(() => {
-        if (!session || !videoId || !duration || !needsMore) return;
+        if (!videoId || !duration || !needsMore) return;
         // A running job just goes on from here; a new one at most every half minute (not over and over if it fails).
         if (preparing?.running ? preparedNear : Date.now() - autoStarted.current < 30_000) return;
         if (!preparing?.running) autoStarted.current = Date.now();
         prepareSubtitles(videoId, duration, settings.language, settings.target, preparedNear ? preparedUntil : second, AUTO_AHEAD, !preparedNear);
-    }, [session, videoId, duration, needsMore, preparedNear, preparing?.running, second, settings.language, settings.target]);
+    }, [videoId, duration, needsMore, preparedNear, preparing?.running, second, settings.language, settings.target]);
 
     const percent = preparing ? Math.min(100, Math.round((preparing.done / Math.max(1, preparing.total)) * 100)) : 0;
     const ready = preparing && !preparing.running && preparing.done >= preparing.total - 3;
@@ -424,9 +485,18 @@ export default function WatchAlong({
                     </>
                 )}
             </div>
-            {(session || prepared.length > 0) && subtitleHost && createPortal(
+            {(session || prepared.length > 0 || preparing?.running) && subtitleHost && createPortal(
                 <div className="watchSubtitles" aria-live="polite">
-                    {shown.length === 0 && (prepared.length
+                    {duration > 0 && (prepared.length > 0 || preparing?.running) && (
+                        <PrepareTimeline
+                            duration={duration}
+                            now={now}
+                            ranges={ranges}
+                            progress={preparingProgress(videoId, settings.target)}
+                            onSeek={onSeek}
+                        />
+                    )}
+                    {shown.length === 0 && (prepared.length || !session
                         ? <p className="watchWaiting">{preparedNear ? "…" : "Subtitles for this part are still being prepared."}</p>
                         : <p className="watchWaiting">Listening… subtitles appear a moment after something is said.</p>)}
                     {shown.map((line, index) => (

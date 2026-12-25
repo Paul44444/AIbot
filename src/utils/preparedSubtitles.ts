@@ -152,7 +152,7 @@ export function prepareState(id: string, target: string): PrepareState | null {
     };
 }
 
-type Job = { duration: number; ahead: number; sizes: number[]; queue: Range[]; working: Range[]; failed: number; abort: AbortController; replan: (seconds: number) => void };
+type Job = { started: Map<Range, number>; duration: number; ahead: number; sizes: number[]; queue: Range[]; working: Range[]; failed: number; abort: AbortController; replan: (seconds: number) => void };
 const jobs = new Map<string, Job>();
 const listeners = new Set<(id: string, target: string) => void>();
 const emit = (id: string, target: string) => listeners.forEach((listener) => listener(id, target));
@@ -184,6 +184,7 @@ export function prepareSubtitles(id: string, duration: number, language: string,
     const job: Job = {
         duration: length,
         ahead,
+        started: new Map(),
         sizes: soon ? NEAR : FAR,
         queue: [],
         working: [],
@@ -245,13 +246,36 @@ export function prepareSubtitles(id: string, duration: number, language: string,
         await Promise.all(Array.from({ length: PARALLEL }, async () => {
             for (let range = job.queue.shift(); range && !job.abort.signal.aborted; range = job.queue.shift()) {
                 job.working.push(range);
+                job.started.set(range, Date.now());
+                emit(id, target);
                 await one(range);
+                const took = (Date.now() - (job.started.get(range) ?? Date.now())) / 1000;
+                if (!job.abort.signal.aborted) tookSeconds = tookSeconds * 0.6 + took * 0.4;
+                job.started.delete(range);
                 job.working = job.working.filter((other) => other !== range);
             }
         }));
         if (jobs.get(name) === job) jobs.delete(name);
         emit(id, target);
     })();
+}
+
+/** How long a stretch took lately (seconds): Gemini needs about half a minute for any stretch, short or long. */
+let tookSeconds = 35;
+
+/** What is being prepared right now (with a guess of the seconds left) and what comes after, with the time shift. */
+export function preparingProgress(id: string, target: string) {
+    const job = jobs.get(key(id, target));
+    if (!job) return null;
+    const offset = read(id, target)?.offset ?? 0;
+    return {
+        working: job.working.map((range) => ({
+            from: range[0] + offset,
+            to: range[1] + offset,
+            left: Math.max(0, Math.round(tookSeconds - (Date.now() - (job.started.get(range) ?? Date.now())) / 1000)),
+        })),
+        queued: job.queue.map(([from, to]): Range => [from + offset, to + offset]),
+    };
 }
 
 export function cancelPreparing(id: string, target: string) {

@@ -168,3 +168,51 @@ export async function prefetchWordDictionary(words: string[], signal: AbortSigna
     };
     await Promise.all([worker(), worker(), worker()]);
 }
+
+type Segment = { segment: string; isWordLike?: boolean };
+const isHan = (text: string) => /^\p{Script=Han}+$/u.test(text);
+const inDictionary = (word: string) => Boolean(shardId(word) && shards.get(shardId(word)!)?.[word]?.length);
+
+/** Loads the dictionary sections for the Chinese characters of a line (for splitting it into words). */
+export async function loadDictionaryFor(text: string) {
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return false;
+    const ids = [...new Set(Array.from(text).map(shardId).filter((id): id is string => id !== null))];
+    if (!ids.length) return false;
+    await Promise.all(ids.map((id) => loadShard(id).catch(() => null)));
+    return true;
+}
+
+/** Longest dictionary words first, from the left (a single character when nothing longer is known). */
+function longestWords(text: string) {
+    const chars = Array.from(text);
+    const words: string[] = [];
+    for (let at = 0; at < chars.length;) {
+        let size = Math.min(6, chars.length - at);
+        while (size > 1 && !inDictionary(chars.slice(at, at + size).join(""))) size--;
+        words.push(chars.slice(at, at + size).join(""));
+        at += size;
+    }
+    return words;
+}
+
+/**
+ * The browser splits Chinese into words by its own list, which sometimes cuts a word apart (营造出 → 营 | 造出,
+ * where 造出 is in no dictionary). Where a piece is not in the dictionary, it and its Chinese neighbours are split
+ * again by the dictionary (营造 | 出), so each piece has a translation. Needs loadDictionaryFor() first.
+ */
+export function refineChineseSegments<T extends Segment>(parts: T[]): Segment[] {
+    const result: Segment[] = [...parts];
+    for (let index = 0; index < result.length; index++) {
+        const part = result[index];
+        if (!part.isWordLike || !isHan(part.segment) || inDictionary(part.segment)) continue;
+        const before = index > 0 && result[index - 1].isWordLike && isHan(result[index - 1].segment) ? 1 : 0;
+        const after = index + 1 < result.length && result[index + 1].isWordLike && isHan(result[index + 1].segment) ? 1 : 0;
+        const window = result.slice(index - before, index + 1 + after).map((other) => other.segment).join("");
+        const words = longestWords(window);
+        // Only when the dictionary finds a longer word there (else the piece stays, and is looked up as it is).
+        if (!words.some((word) => Array.from(word).length > 1)) continue;
+        result.splice(index - before, before + 1 + after, ...words.map((word) => ({ segment: word, isWordLike: true })));
+        index = index - before + words.length - 1;
+    }
+    return result;
+}
