@@ -292,6 +292,8 @@ function formatTime(seconds: number) {
 // it) and writes down what is said, with times, pronunciation and a translation, for someone learning the language.
 // flash-lite is several times faster but its times drift by many seconds; flash gets them right (made ahead, it can take its time).
 const SUBTITLE_MODEL = process.env.SUBTITLE_MODEL || "gemini-3.5-flash";
+/** Asked in turn when the subtitle model is overloaded: similar timing, then faster but less exact. */
+const SUBTITLE_FALLBACKS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const SUBTITLE_PROMPT = `You make subtitles for someone learning the language of a video. Write down everything that is
 said in the given stretch of the video, word for word in the language it is spoken in (Chinese in simplified
 characters, with proper punctuation), split into short subtitle lines the way subtitles are (one sentence or clause,
@@ -346,14 +348,28 @@ export async function prepareSubtitles(id: string, from: number, to: number, lan
         mediaResolution: "MEDIA_RESOLUTION_LOW",
         thinkingConfig: { thinkingLevel: "minimal" },
     };
+    const once = async (use: string) => {
+        try {
+            return await gemini(parts, config, SUBTITLE_PROMPT, use);
+        } catch (error) {
+            if (!/^400 /.test(String((error as Error).message))) throw error;
+            console.warn("Gemini refused a subtitle setting, retrying plainly:", (error as Error).message);
+            const plain = [{ file_data: parts[0].file_data, video_metadata: { start_offset: `${Math.floor(from)}s`, end_offset: `${Math.ceil(to)}s` } }, parts[1]];
+            return await gemini(plain, { responseMimeType: "application/json", responseSchema: SUBTITLE_SCHEMA, maxOutputTokens: 30000 }, SUBTITLE_PROMPT, use);
+        }
+    };
+    // When a model is overloaded (503, 429, 500), the next one is asked.
+    const models = [model, ...SUBTITLE_FALLBACKS.filter((other) => other !== model)];
     let answer;
-    try {
-        answer = await gemini(parts, config, SUBTITLE_PROMPT, model);
-    } catch (error) {
-        if (!/^400 /.test(String((error as Error).message))) throw error;
-        console.warn("Gemini refused a subtitle setting, retrying plainly:", (error as Error).message);
-        const plain = [{ file_data: parts[0].file_data, video_metadata: { start_offset: `${Math.floor(from)}s`, end_offset: `${Math.ceil(to)}s` } }, parts[1]];
-        answer = await gemini(plain, { responseMimeType: "application/json", responseSchema: SUBTITLE_SCHEMA, maxOutputTokens: 30000 }, SUBTITLE_PROMPT, model);
+    for (let index = 0; ; index++) {
+        try {
+            answer = await once(models[index]);
+            break;
+        } catch (error) {
+            const busy = /^(429|500|503) /.test(String((error as Error).message));
+            if (!busy || index === models.length - 1) throw error;
+            console.warn(`Subtitles: ${models[index]} busy, asking ${models[index + 1]}:`, (error as Error).message.slice(0, 120));
+        }
     }
     const raw = Array.isArray(answer.result.lines) ? answer.result.lines as Record<string, unknown>[] : [];
     // Sometimes the times count from the start of the stretch instead of the video: then they are shifted.

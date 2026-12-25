@@ -1,7 +1,8 @@
-// Subtitles made ahead for a YouTube video: Gemini listens to the video from its link, three minutes at a time
+// Subtitles made ahead for a YouTube video: Gemini listens to the video from its link, a stretch at a time
 // (api/youtube.ts?action=subtitles), and writes the lines with times, pronunciation and translation. They are kept in
 // this browser, so a video prepared once shows its subtitles right on time, without the delay of live transcription.
-// Preparing runs here at module level: it goes on when the panel shows another video.
+// The stretches start short where the user is (the first lines come within seconds) and grow, four at a time, so
+// preparing gets ahead of watching. Preparing runs here at module level: it goes on when the panel shows another video.
 
 export type PreparedLine = { start: number; end: number; text: string; romanization: string; translation: string };
 
@@ -10,16 +11,23 @@ type Stored = {
     target: string;
     language: string;
     duration: number;
-    /** The lines of each three-minute stretch, by its start (seconds). */
+    /** The lines of each prepared stretch, by "from-to" (seconds); older ones by "from", three minutes long. */
     chunks: Record<string, PreparedLine[]>;
     /** Shift of all times (seconds), set by the user when the subtitles come a little early or late. */
     offset: number;
     at: number;
 };
 
+/** How far preparing has got, in seconds of the video. */
 export type PrepareState = { done: number; total: number; running: boolean; failed: number };
 
-const CHUNK = 180;
+type Range = [number, number];
+
+/** Where the user is: short stretches first, so the first lines are there quickly, then longer ones. */
+const NEAR = [20, 40, 60, 120, 180];
+/** Further away (the beginning, after jumping in later): long stretches. */
+const FAR = [180];
+const OLD_CHUNK = 180;
 const PARALLEL = 4;
 const PREFIX = "preparedSubtitles:";
 const KEPT = 60;
@@ -62,20 +70,62 @@ function evict(extra: number) {
     }
 }
 
-const stretches = (duration: number) => {
-    const list: number[] = [];
-    for (let from = 0; from < Math.max(1, duration); from += CHUNK) list.push(from);
-    return list;
+/** The stretches prepared already, in seconds of the video (without the user's time shift). */
+function coveredRanges(stored: Stored | null): Range[] {
+    if (!stored) return [];
+    return Object.keys(stored.chunks).map((name): Range => {
+        const [from, to] = name.split("-").map(Number);
+        return [from, Number.isFinite(to) ? to : Math.min(from + OLD_CHUNK, Math.max(from + 1, stored.duration))];
+    }).sort((a, b) => a[0] - b[0]);
+}
+
+const inside = (ranges: Range[], seconds: number) => ranges.find(([from, to]) => from <= seconds + 0.5 && seconds < to - 0.5);
+const coveredSeconds = (ranges: Range[]) => {
+    let total = 0;
+    let reached = 0;
+    for (const [from, to] of ranges) {
+        total += Math.max(0, to - Math.max(from, reached));
+        reached = Math.max(reached, to);
+    }
+    return Math.round(total);
 };
+
+/** The stretches still to prepare between `from` and `to`, skipping what is done or under way, growing by `sizes`. */
+function plan(from: number, to: number, taken: Range[], sizes: number[]): Range[] {
+    const pieces: Range[] = [];
+    let at = from;
+    while (at < to - 1) {
+        const done = inside(taken, at);
+        if (done) { at = done[1]; continue; }
+        const nextTaken = taken.filter(([start]) => start > at).reduce((first, [start]) => Math.min(first, start), Infinity);
+        const end = Math.min(at + sizes[Math.min(pieces.length, sizes.length - 1)], to, nextTaken);
+        if (end - at >= 2) pieces.push([at, end]);
+        at = end;
+    }
+    return pieces;
+}
 
 /** All lines prepared so far for a video, in order, with the user's time shift applied. */
 export function preparedLines(id: string, target: string): PreparedLine[] {
     const stored = read(id, target);
     if (!stored) return [];
     const offset = stored.offset ?? 0;
-    return Object.values(stored.chunks).flat()
-        .map((line) => ({ ...line, start: line.start + offset, end: line.end + offset }))
-        .sort((a, b) => a.start - b.start);
+    const sorted = Object.values(stored.chunks).flat().sort((a, b) => a.start - b.start);
+    // Where two stretches meet, a sentence can be written down in both: it is kept once.
+    const lines: PreparedLine[] = [];
+    for (const line of sorted) {
+        const last = lines[lines.length - 1];
+        if (last && line.start < last.end - 0.8) continue;
+        lines.push(line);
+    }
+    return lines.map((line) => ({ ...line, start: line.start + offset, end: line.end + offset }));
+}
+
+/** The stretches prepared so far, with the user's time shift: there the prepared lines are the subtitles. */
+export function preparedRanges(id: string, target: string): Range[] {
+    const stored = read(id, target);
+    const offset = stored?.offset ?? 0;
+    return coveredRanges(stored).map(([from, to]): Range => [from + offset, to + offset]);
 }
 
 export function preparedOffset(id: string, target: string) {
@@ -91,14 +141,18 @@ export function setPreparedOffset(id: string, target: string, offset: number) {
 
 export function prepareState(id: string, target: string): PrepareState | null {
     const job = jobs.get(key(id, target));
-    if (job) return { ...job.state };
     const stored = read(id, target);
-    if (!stored) return null;
-    const total = stretches(stored.duration).length;
-    return { done: Object.keys(stored.chunks).length, total, running: false, failed: 0 };
+    if (!stored && !job) return null;
+    const total = Math.round(Math.max(1, stored?.duration ?? job?.duration ?? 1));
+    return {
+        done: Math.min(total, coveredSeconds(coveredRanges(stored))),
+        total,
+        running: Boolean(job),
+        failed: job?.failed ?? 0,
+    };
 }
 
-type Job = { state: PrepareState; abort: AbortController };
+type Job = { duration: number; queue: Range[]; working: Range[]; failed: number; abort: AbortController; replan: (seconds: number) => void };
 const jobs = new Map<string, Job>();
 const listeners = new Set<(id: string, target: string) => void>();
 const emit = (id: string, target: string) => listeners.forEach((listener) => listener(id, target));
@@ -110,29 +164,51 @@ export function onPreparedChange(listener: (id: string, target: string) => void)
 }
 
 /**
- * Prepares the stretches not done yet, starting where the user is (`from`), then onwards, then the beginning.
+ * Prepares what is not done yet, starting where the user is (`from`, in short stretches), then onwards, then the
+ * beginning. Called again while preparing (after a jump), it goes on from the new place first.
  * Already prepared stretches cost nothing (they are kept here, and the server's cache answers repeats).
  */
 export function prepareSubtitles(id: string, duration: number, language: string, target: string, from = 0) {
     const name = key(id, target);
-    if (jobs.has(name)) return;
+    const running = jobs.get(name);
+    if (running) {
+        running.replan(from);
+        return;
+    }
     const stored: Stored = read(id, target) ?? { id, target, language, duration, chunks: {}, offset: 0, at: Date.now() };
     stored.duration = Math.max(stored.duration, duration);
-    const all = stretches(stored.duration);
-    const first = Math.max(0, Math.floor(from / CHUNK) * CHUNK);
-    const todo = [...all.filter((start) => start >= first), ...all.filter((start) => start < first)]
-        .filter((start) => !stored.chunks[String(start)]);
-    const job: Job = { state: { done: all.length - todo.length, total: all.length, running: true, failed: 0 }, abort: new AbortController() };
+    const length = Math.max(1, Math.ceil(stored.duration));
+    const job: Job = {
+        duration: length,
+        queue: [],
+        working: [],
+        failed: 0,
+        abort: new AbortController(),
+        replan: (seconds) => {
+            const taken = [...coveredRanges(read(id, target)), ...job.working];
+            // There already, or next anyway (near the start of the next stretch): nothing to change.
+            if (inside(taken, seconds) || (job.queue[0] && job.queue[0][0] <= seconds + 1 && seconds < job.queue[0][0] + 20)) return;
+            const start = Math.max(0, Math.floor(Math.min(seconds, length - 1) / 5) * 5);
+            job.queue = [...plan(start, length, taken, NEAR), ...plan(0, start, taken, FAR)];
+        },
+    };
     jobs.set(name, job);
     write({ ...stored, at: Date.now() });
+    job.replan(from);
+    if (!job.queue.length) {
+        jobs.delete(name);
+        emit(id, target);
+        return;
+    }
     emit(id, target);
 
-    const one = async (start: number) => {
+    const one = async (range: Range) => {
+        const [start, end] = range;
         const params = new URLSearchParams({
             action: "subtitles",
             id,
             from: String(start),
-            to: String(Math.min(start + CHUNK, Math.ceil(stored.duration))),
+            to: String(end),
             target,
             ...(language ? { lang: language } : {}),
         });
@@ -142,28 +218,31 @@ export function prepareSubtitles(id: string, duration: number, language: string,
                 if (!response.ok) throw new Error(String(response.status));
                 const { lines } = await response.json() as { lines: PreparedLine[] };
                 const latest = read(id, target) ?? stored;
-                write({ ...latest, chunks: { ...latest.chunks, [String(start)]: lines }, at: Date.now() });
-                job.state.done += 1;
+                write({ ...latest, chunks: { ...latest.chunks, [`${start}-${end}`]: lines }, at: Date.now() });
                 emit(id, target);
                 return;
             } catch (error) {
                 if (job.abort.signal.aborted) return;
                 if (attempt === 1) {
                     console.error("A stretch of subtitles could not be prepared:", error);
-                    job.state.failed += 1;
+                    job.failed += 1;
                     emit(id, target);
+                } else {
+                    await new Promise((resolve) => setTimeout(resolve, 1500));
                 }
             }
         }
     };
 
     void (async () => {
-        const queue = todo.slice();
         await Promise.all(Array.from({ length: PARALLEL }, async () => {
-            for (let start = queue.shift(); start !== undefined; start = queue.shift()) await one(start);
+            for (let range = job.queue.shift(); range && !job.abort.signal.aborted; range = job.queue.shift()) {
+                job.working.push(range);
+                await one(range);
+                job.working = job.working.filter((other) => other !== range);
+            }
         }));
-        job.state.running = false;
-        jobs.delete(name);
+        if (jobs.get(name) === job) jobs.delete(name);
         emit(id, target);
     })();
 }

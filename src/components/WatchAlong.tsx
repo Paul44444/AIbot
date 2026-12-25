@@ -12,6 +12,7 @@ import {
     prepareSubtitles,
     preparedLines,
     preparedOffset,
+    preparedRanges,
     setPreparedOffset,
     type PrepareState,
     type PreparedLine,
@@ -232,8 +233,10 @@ export default function WatchAlong({
     const [prepared, setPrepared] = useState<PreparedLine[]>(() => preparedLines(videoId, settings.target));
     const [preparing, setPreparing] = useState<PrepareState | null>(() => prepareState(videoId, settings.target));
     const [offset, setOffset] = useState(() => preparedOffset(videoId, settings.target));
+    const [ranges, setRanges] = useState(() => preparedRanges(videoId, settings.target));
     useEffect(() => {
         const refresh = () => {
+            setRanges(preparedRanges(videoId, settings.target));
             setPrepared(preparedLines(videoId, settings.target));
             setPreparing(prepareState(videoId, settings.target));
             setOffset(preparedOffset(videoId, settings.target));
@@ -271,8 +274,8 @@ export default function WatchAlong({
         translation: line.translation ?? "",
     }));
 
-    // Prepared lines near this moment: then they are the subtitles, right on time.
-    const preparedNear = prepared.some((line) => Math.abs(line.start - now) < 120);
+    // This moment is prepared: then the prepared lines are the subtitles, right on time.
+    const preparedNear = ranges.some(([from, to]) => from - 1 <= now && now < to);
     const preparedHere = useRef(false);
     preparedHere.current = preparedNear;
     const timed = (source: PreparedLine[]) => {
@@ -298,7 +301,20 @@ export default function WatchAlong({
         if (!showAll || overList.current) return;
         listElement.current?.querySelector(".isNow")?.scrollIntoView({ block: "nearest" });
     }, [showAll, currentIndex]);
-    const ready = preparing && !preparing.running && preparing.done >= preparing.total;
+    // While watching along, the subtitles are prepared by themselves from where the video is, in short stretches
+    // first, so they come on time within seconds instead of after each sentence. After a jump, from there.
+    const autoStarted = useRef(0);
+    const second = Math.floor(now);
+    useEffect(() => {
+        if (!session || !videoId || !duration || preparedNear) return;
+        // A running job just goes on from here; a new one at most every half minute (not over and over if it fails).
+        if (!preparing?.running && Date.now() - autoStarted.current < 30_000) return;
+        if (!preparing?.running) autoStarted.current = Date.now();
+        prepareSubtitles(videoId, duration, settings.language, settings.target, second);
+    }, [session, videoId, duration, preparedNear, preparing?.running, second, settings.language, settings.target]);
+
+    const percent = preparing ? Math.min(100, Math.round((preparing.done / Math.max(1, preparing.total)) * 100)) : 0;
+    const ready = preparing && !preparing.running && preparing.done >= preparing.total - 3;
 
     return (
         <div className="watchAlong">
@@ -372,7 +388,7 @@ export default function WatchAlong({
             <div className="watchPrepare">
                 {preparing?.running ? (
                     <>
-                        <span>Preparing subtitles… {preparing.done}/{preparing.total} parts (about a minute each, four at a time)</span>
+                        <span>Preparing subtitles… {percent}% (from where you are, then onwards)</span>
                         <button type="button" onClick={() => cancelPreparing(videoId, settings.target)}>Stop</button>
                     </>
                 ) : ready ? (
@@ -394,7 +410,7 @@ export default function WatchAlong({
                             disabled={!duration}
                             title="Gemini listens to the whole video ahead and writes the subtitles with pronunciation and translation: then they appear right on time"
                         >
-                            {preparing && preparing.done > 0 ? `Finish preparing subtitles (${preparing.done}/${preparing.total} done)` : "Prepare subtitles"}
+                            {preparing && preparing.done > 0 ? `Finish preparing subtitles (${percent}% done)` : "Prepare subtitles"}
                         </button>
                         {preparing && preparing.failed > 0 && <span className="watchError">{preparing.failed} part(s) failed; try again.</span>}
                         {!preparing && <span className="watchHint">Made ahead for the whole video: right on time, no delay, in {settings.language ? LANGUAGES.find(([code]) => code === settings.language)?.[1] : "the video's language"} with {settings.target}.</span>}
