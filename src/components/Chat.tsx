@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
 import { recall, searchHistory } from "../utils/historySearch";
-import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, Square, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor } from "lucide-react";
+import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, Square, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor, Expand, Shrink } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
@@ -1844,6 +1844,19 @@ export default function Chat({
 
     const [youtubeOpen, setYoutubeOpen] = useState(false);
     const [pokemonOpen, setPokemonOpen] = useState(false);
+    // Full screen hides the browser's tabs and bars (also Chrome's "sharing this tab" bar).
+    const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
+    useEffect(() => {
+        const update = () => setFullscreen(!!document.fullscreenElement);
+        document.addEventListener("fullscreenchange", update);
+        return () => document.removeEventListener("fullscreenchange", update);
+    }, []);
+    const toggleFullscreen = () => {
+        const done = document.fullscreenElement
+            ? document.exitFullscreen()
+            : document.documentElement.requestFullscreen({ navigationUI: "hide" });
+        void done.catch((error) => console.error("Full screen failed:", error));
+    };
     // Back from an episode on TOGGO: the Pokémon panel opens to ask how far the user got.
     useEffect(() => {
         const back = () => {
@@ -2848,7 +2861,6 @@ ${topicGuidance}
                     <path d="M27.4 3.1A3.5 3.5 0 0 0 25 .6C22.8 0 14 0 14 0S5.2 0 3 .6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9A3.5 3.5 0 0 0 3 19.4c2.2.6 11 .6 11 .6s8.8 0 11-.6a3.5 3.5 0 0 0 2.4-2.5c.6-2.2.6-6.9.6-6.9s0-4.7-.6-6.9Z" fill="#FF0000" />
                     <path d="M11.2 14.3 18.5 10l-7.3-4.3v8.6Z" fill="#fff" />
                 </svg>
-                <span className="youtubeLabel">YouTube</span>
             </button>
 
             <button
@@ -2864,7 +2876,6 @@ ${topicGuidance}
                     <path d="M1 10a9 9 0 0 1 18 0Z" fill="#e3350d" stroke="#222" strokeWidth="1.6" />
                     <circle cx="10" cy="10" r="2.8" fill="#fff" stroke="#222" strokeWidth="1.6" />
                 </svg>
-                <span className="youtubeLabel">Pokémon</span>
             </button>
 
             {pokemonOpen && (
@@ -2946,6 +2957,19 @@ ${topicGuidance}
             >
                 <Stethoscope size={20} aria-hidden="true" />
             </button>
+
+            {document.fullscreenEnabled && (
+                <button
+                    className={`fullscreenButton${fullscreen ? " isActive" : ""}`}
+                    type="button"
+                    onClick={toggleFullscreen}
+                    aria-pressed={fullscreen}
+                    aria-label={fullscreen ? "Leave full screen" : "Full screen"}
+                    data-tooltip={fullscreen ? "Leave full screen (Esc)" : "Full screen: no tabs or browser bars"}
+                >
+                    {fullscreen ? <Shrink size={20} aria-hidden="true" /> : <Expand size={20} aria-hidden="true" />}
+                </button>
+            )}
 
             {/* The docked example takes the patient card's place. */}
             {patientMode && !(exampleOpen && exampleDocked) && (
@@ -3038,13 +3062,7 @@ ${topicGuidance}
                 </div>
 
                 <div className="speechRateControl">
-                    <span>
-                        <span>Speed{speechAuto ? "" : <> <strong>{Math.round(speechRate * 100)}%</strong></>}</span>
-                        <label className="speechAutoToggle" title="Auto: brisk for banter and quick remarks, near normal for serious moments">
-                            <input type="checkbox" checked={speechAuto} onChange={(event) => changeSpeechAuto(event.target.checked)} disabled={soundOff} />
-                            Auto
-                        </label>
-                    </span>
+                    <span className="speechRateLabel">Speed{speechAuto ? "" : <> <strong>{Math.round(speechRate * 100)}%</strong></>}</span>
                     <input
                         type="range"
                         min="0.55"
@@ -3054,8 +3072,12 @@ ${topicGuidance}
                         onChange={(event) => changeSpeechRate(Number(event.target.value))}
                         disabled={soundOff}
                         aria-label="Voice speaking speed"
+                        title="Slower ← Normal (100%) → 2×"
                     />
-                    <small><span>Slower</span><span>Normal</span><span>2×</span></small>
+                    <label className="speechAutoToggle" title="Auto: brisk for banter and quick remarks, near normal for serious moments">
+                        <input type="checkbox" checked={speechAuto} onChange={(event) => changeSpeechAuto(event.target.checked)} disabled={soundOff} />
+                        Auto
+                    </label>
                 </div>
             </div>
 

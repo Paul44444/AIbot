@@ -645,6 +645,7 @@ button:focus-visible {
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
+    min-width: 0;
 }
 .outdoorJump {
     position: fixed;
@@ -1128,7 +1129,8 @@ button:focus-visible {
     left: 50%;
     z-index: 20;
     transform: translateX(-50%);
-    width: 294px;
+    width: 400px;
+    box-sizing: border-box;
     overflow: hidden;
     display: flex;
     align-items: stretch;
@@ -1146,9 +1148,10 @@ button:focus-visible {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    flex: 0 0 52px;
-    width: 52px;
-    padding: 9px;
+    flex: 0 0 46px;
+    width: 46px;
+    height: 40px;
+    padding: 0;
     border: 0;
     border-left: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 0;
@@ -1190,29 +1193,38 @@ button:focus-visible {
 }
 
 .speechRateControl {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 9px;
     order: -1;
     flex: 1;
-    width: auto;
-    padding: 9px 13px 8px;
+    padding: 0 13px;
     box-sizing: border-box;
     color: rgba(255, 255, 255, 0.78);
     font-size: 12px;
+    white-space: nowrap;
 }
-.speechRateControl > span,
-.speechRateControl small { display: flex; justify-content: space-between; }
-.speechRateControl strong { color: white; }
-.speechRateControl input {
-    width: 100%;
-    margin: 8px 0 2px;
+.speechRateControl strong { color: white; font-variant-numeric: tabular-nums; }
+.speechRateControl input[type="range"] {
+    flex: 1 1 110px;
+    width: 60px;
+    min-width: 60px;
+    margin: 0;
     accent-color: #4488ff;
     cursor: pointer;
 }
-.speechRateControl small { color: rgba(255, 255, 255, 0.52); font-size: 9px; }
-/* "Normal" sits where 100% is on the 55%-200% slider. */
-.speechRateControl small span:nth-child(2) { position: relative; left: -14%; }
 .speechAutoToggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; color: rgba(255, 255, 255, 0.85); }
 .speechAutoToggle input { width: auto; margin: 0; accent-color: #4488ff; cursor: pointer; }
+/* Wide screens: one slim row right of the buttons on the left. */
+@media (min-width: 1441px) {
+    .audioControls { left: 400px; transform: none; }
+    /* With one row of buttons, the panels start higher. */
+    .ytPanel, .pokemonPanel { top: 74px; }
+}
+/* A little narrower: centred, just under the row of buttons. */
+@media (min-width: 1251px) and (max-width: 1440px) {
+    .audioControls { top: 70px; }
+}
 /* Stop talking: lit while there is a voice to stop, so it is found when needed. */
 .speechStopButton:not(:disabled) { background: rgba(239, 90, 90, 0.32); }
 .speechStopButton:not(:disabled):hover { background: rgba(239, 90, 90, 0.55) !important; }
@@ -1656,7 +1668,9 @@ button:focus-visible {
 .topicGraphButton::after,
 .conversationGraphButton::after,
 .sketchesButton::after,
-.youtubeButton::after {
+.youtubeButton::after,
+.pokemonButton::after,
+.fullscreenButton::after {
     content: attr(data-tooltip);
     position: absolute;
     top: calc(100% + 9px);
@@ -1683,7 +1697,11 @@ button:focus-visible {
 .sketchesButton:hover::after,
 .sketchesButton:focus-visible::after,
 .youtubeButton:hover::after,
-.youtubeButton:focus-visible::after {
+.youtubeButton:focus-visible::after,
+.pokemonButton:hover::after,
+.pokemonButton:focus-visible::after,
+.fullscreenButton:hover::after,
+.fullscreenButton:focus-visible::after {
     opacity: 1;
     transform: translateY(0);
 }
@@ -1695,9 +1713,10 @@ button:focus-visible {
     z-index: 10000;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    justify-content: center;
+    width: 42px;
     height: 40px;
-    padding: 0 14px 0 11px;
+    padding: 0;
     border: none;
     border-radius: 10px;
     cursor: pointer;
@@ -1725,17 +1744,18 @@ button:focus-visible {
     .youtubeButton { animation: none; }
 }
 
-/* Pokémon on TOGGO: under the YouTube button. */
+/* Pokémon on TOGGO: next to the YouTube button. */
 .pokemonButton {
     position: fixed;
-    top: 66px;
-    right: 378px;
+    top: 20px;
+    right: 428px;
     z-index: 10000;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    height: 34px;
-    padding: 0 12px 0 9px;
+    justify-content: center;
+    width: 42px;
+    height: 40px;
+    padding: 0;
     border: none;
     border-radius: 10px;
     cursor: pointer;
@@ -1747,7 +1767,7 @@ button:focus-visible {
 }
 .pokemonButton:hover, .pokemonButton:focus-visible { transform: translateY(-2px); }
 .pokemonButton[aria-expanded="true"] { box-shadow: 0 0 0 2px #1d2c5e, 0 6px 18px rgba(0, 0, 0, 0.25); }
-.pokemonLogo { width: 20px; height: 20px; flex: none; }
+.pokemonLogo { width: 22px; height: 22px; flex: none; }
 .pokemonPanel {
     position: fixed;
     top: 112px;
@@ -2411,7 +2431,7 @@ button:focus-visible {
 .calendarButton {
     position: fixed;
     top: 20px;
-    right: 508px;
+    right: 478px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -2449,11 +2469,34 @@ button:focus-visible {
 .calendarButton:hover::after,
 .calendarButton:focus-visible::after { opacity: 1; }
 
+/* Full screen: hides the browser's tabs and bars. */
+.fullscreenButton {
+    position: fixed;
+    top: 20px;
+    right: 578px;
+    z-index: 10000;
+    width: 42px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    background: rgba(32, 39, 58, 0.9);
+    color: white;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    transition: transform 160ms ease, background-color 160ms ease;
+}
+.fullscreenButton:hover,
+.fullscreenButton:focus-visible { transform: translateY(-2px); background: #4488ff; }
+.fullscreenButton.isActive { background: #4488ff; }
+
 /* Patient mode (history-taking practice for medical students). */
 .patientButton {
     position: fixed;
     top: 20px;
-    right: 558px;
+    right: 528px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -3000,6 +3043,7 @@ button:focus-visible {
 @media (max-width: 700px) {
     .calendarButton { top: 236px; right: 10px; width: 40px; height: 40px; }
     .patientButton { top: 282px; right: 10px; width: 40px; height: 40px; }
+    .fullscreenButton { top: 376px; right: 10px; width: 40px; height: 40px; }
     .patientCard { top: 10px; left: 10px; right: 58px; width: auto; max-height: 45vh; padding: 10px 12px; }
     .patientCardHint, .patientCardOthers, .patientCardEval { display: none; }
     /* Above the character bar, which is raised on phones. */
@@ -3028,6 +3072,8 @@ button:focus-visible {
 /* Where the controls stack, the two buttons share the top row. */
 @media (max-width: 1250px) {
     .audioControls { width: 210px; }
+    .speechRateControl { flex-wrap: wrap; justify-content: space-between; row-gap: 4px; padding: 7px 13px 8px; }
+    .speechRateControl input[type="range"] { order: 3; flex: 1 1 100%; }
     .audioButtons { order: -1; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
     .audioButtons > .speechPlaybackButton { flex: 1 1 0; width: auto; border-bottom: 0; }
     .audioButtons > .soundToggle { border-left: 1px solid rgba(255, 255, 255, 0.14); }
