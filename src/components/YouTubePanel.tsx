@@ -107,7 +107,7 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
                 return (
                     <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : undefined}>
                         <button type="button" className="ytHistoryOpen" onClick={() => onOpen(entry.id)}
-                            title={`${entry.title} · ${entry.channelTitle}\nFirst watched ${new Date(entry.firstWatchedAt ?? entry.watchedAt).toLocaleDateString()}`}>
+                            title={`${entry.title} · ${entry.channelTitle}\nLast watched ${new Date(entry.watchedAt).toLocaleString()}`}>
                             <span className="ytThumb">
                                 <img src={entry.thumbnail} alt="" loading="lazy" />
                                 {entry.duration > 0 && <span className="ytDuration">{formatTime(entry.duration)}</span>}
@@ -118,6 +118,9 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
                             </span>
                             <span className="ytCardText">
                                 <strong>{entry.title}</strong>
+                                <small className="ytHistoryWhen">
+                                    First watched {new Date(entry.firstWatchedAt ?? entry.watchedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
+                                </small>
                                 <small>{percent > 0 ? `Subtitles ${percent}%` : "No subtitles yet"}</small>
                             </span>
                         </button>

@@ -1652,7 +1652,7 @@ button:focus-visible {
 .topicGraphButton {
     position: fixed;
     top: 20px;
-    right: 228px;
+    right: 278px;
 
     z-index: 10000;
 
@@ -1728,7 +1728,7 @@ button:focus-visible {
 .youtubeButton {
     position: fixed;
     top: 20px;
-    right: 378px;
+    right: 428px;
     z-index: 10000;
     display: inline-flex;
     align-items: center;
@@ -1767,7 +1767,7 @@ button:focus-visible {
 .pokemonButton {
     position: fixed;
     top: 20px;
-    right: 428px;
+    right: 478px;
     z-index: 10000;
     display: inline-flex;
     align-items: center;
@@ -1859,7 +1859,7 @@ button:focus-visible {
 .sketchesButton {
     position: fixed;
     top: 20px;
-    right: 328px;
+    right: 378px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -1893,7 +1893,7 @@ button:focus-visible {
 .conversationGraphButton {
     position: fixed;
     top: 20px;
-    right: 278px;
+    right: 328px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -2138,7 +2138,7 @@ button:focus-visible {
 .openPanelButton {
     position: fixed;
     top: 20px;
-    right: 20px;
+    right: 70px;
     width: 200px;
 
     z-index: 10000;
@@ -2450,7 +2450,7 @@ button:focus-visible {
 .calendarButton {
     position: fixed;
     top: 20px;
-    right: 478px;
+    right: 528px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -2492,7 +2492,7 @@ button:focus-visible {
 .fullscreenButton {
     position: fixed;
     top: 20px;
-    right: 578px;
+    right: 20px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -2515,7 +2515,7 @@ button:focus-visible {
 .patientButton {
     position: fixed;
     top: 20px;
-    right: 528px;
+    right: 578px;
     z-index: 10000;
     width: 42px;
     height: 40px;
