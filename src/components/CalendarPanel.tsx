@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { ChevronLeft, ChevronRight, MapPin, Plus, Repeat as RepeatIcon, Trash2, X } from "lucide-react";
+import { Briefcase, ChevronLeft, ChevronRight, MapPin, Plus, Repeat as RepeatIcon, Trash2, X } from "lucide-react";
 import {
     CALENDARS, CALENDAR_COLOR, DAY, addDays, dateKey, deleteEvent, getEvents, newEventId, occurrences,
     parseLocal, saveEvent, startOfDay, subscribe, toLocal,
 } from "../utils/calendar";
 import type { CalendarEvent, CalendarId, Occurrence, Repeat } from "../utils/calendar";
 import { syncNow } from "../data/conversationSync";
+import { TODO_PREFIX, getTodos, subscribe as subscribeTodos, todoIdFor, type TodoStatus } from "../utils/todos";
 import SyncBadge from "./SyncBadge";
 
 // A calendar in the style of Apple Calendar and Outlook: month, week and day
@@ -37,6 +38,7 @@ const TEXT = GERMAN ? {
     follows: (title: string, now: boolean) => `Schließt an „${title}“ an${now ? " und endet jetzt" : ""}.`,
     after: (title: string) => `nach „${title}“`,
     zoomHint: "Zoomen: Mausrad gedrückt halten und scrollen (oder Strg + Mausrad, am Trackpad zwei Finger spreizen)",
+    work: "Arbeit", toWork: "Im Arbeitspanel zeigen", todoHint: "Beginnt der Titel mit „TODO:“, steht der Termin auch im Arbeitspanel.",
     repeats: { none: "Nie", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" } as Record<Repeat, string>,
     calendars: { personal: "Privat", work: "Arbeit", family: "Familie", important: "Wichtig", other: "Sonstiges" } as Record<CalendarId, string>,
 } : {
@@ -49,6 +51,7 @@ const TEXT = GERMAN ? {
     follows: (title: string, now: boolean) => `Follows on from “${title}”${now ? " and ends now" : ""}.`,
     after: (title: string) => `after “${title}”`,
     zoomHint: "Zoom: hold the mouse wheel down and scroll (or Ctrl + wheel, or pinch on a trackpad)",
+    work: "Work", toWork: "Show in the work panel", todoHint: "A title starting with “TODO:” also puts the entry in the work panel.",
     repeats: { none: "Never", daily: "Every day", weekly: "Every week", monthly: "Every month", yearly: "Every year" } as Record<Repeat, string>,
     calendars: { personal: "Personal", work: "Work", family: "Family", important: "Important", other: "Other" } as Record<CalendarId, string>,
 };
@@ -93,6 +96,15 @@ function timeRange(occurrence: Occurrence) {
     return `${timeFormat.format(occurrence.start)} – ${timeFormat.format(occurrence.end)}`;
 }
 
+/** TODO entries carry their status from the work panel: ✓ done, ✗ declined. */
+let todoStatus = new Map<string, TodoStatus>();
+const label = (event: CalendarEvent) => {
+    const title = event.title || TEXT.untitled;
+    const status = TODO_PREFIX.test(event.title) ? todoStatus.get(event.id) : undefined;
+    return status === "done" ? `✓ ${title}` : status === "declined" ? `✗ ${title}` : title;
+};
+const todoOf = (event: CalendarEvent) => TODO_PREFIX.test(event.title) ? todoStatus.get(event.id) ?? "open" : undefined;
+
 function blankEvent(start: Date, end: Date, allDay = false): CalendarEvent {
     return { id: newEventId(), title: "", start: toLocal(start), end: toLocal(end), allDay, calendar: "personal", repeat: "none" };
 }
@@ -126,8 +138,18 @@ type Drag =
     | { kind: "move"; occurrence: Occurrence; offset: number; startAt: number; at: number }
     | { kind: "resize"; occurrence: Occurrence; offset: number; startAt: number; endAt: number; at: number };
 
-export default function CalendarPanel({ onClose }: { onClose: () => void }) {
+export default function CalendarPanel({ onClose, onOpenWork, focusEventId }: {
+    onClose: () => void;
+    /** Opens the work panel, at the given TODO if there is one. */
+    onOpenWork?: (todoId?: string) => void;
+    /** An entry to show (from the work panel). */
+    focusEventId?: string;
+}) {
     const events = useSyncExternalStore(subscribe, getEvents);
+    const todos = useSyncExternalStore(subscribeTodos, getTodos);
+    todoStatus = useMemo(() => new Map(todos.filter((todo) => todo.eventId).map((todo) => [todo.eventId!, todo.status])), [todos]);
+    const focusEvent = focusEventId ? events.find((event) => event.id === focusEventId) : undefined;
+    const [flashId, setFlashId] = useState(focusEvent?.id);
     const [view, setView] = useState<View>(() => {
         try {
             const saved = localStorage.getItem(VIEW_KEY);
@@ -137,7 +159,17 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
         }
         return "week";
     });
-    const [cursor, setCursor] = useState(() => startOfDay(new Date()));
+    const [cursor, setCursor] = useState(() => startOfDay(focusEvent ? parseLocal(focusEvent.start) : new Date()));
+
+    // The entry asked for from the work panel: its day is shown and the entry lights up.
+    useEffect(() => {
+        const event = focusEventId ? getEvents().find((candidate) => candidate.id === focusEventId) : undefined;
+        if (!event) return;
+        setCursor(startOfDay(parseLocal(event.start)));
+        setFlashId(event.id);
+        const timer = window.setTimeout(() => setFlashId(undefined), 2400);
+        return () => window.clearTimeout(timer);
+    }, [focusEventId]);
     const [draft, setDraft] = useState<CalendarEvent | null>(null);
     const [now, setNow] = useState(() => new Date());
     const panelRef = useRef<HTMLDivElement>(null);
@@ -249,6 +281,11 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                 </div>
                 <h2 className="calTitle">{title}</h2>
                 <SyncBadge compact />
+                {onOpenWork && (
+                    <button type="button" className="calButton workSwitch" onClick={() => onOpenWork()} title={TEXT.todoHint}>
+                        <Briefcase size={16} aria-hidden="true" /> <span>{TEXT.work}</span>
+                    </button>
+                )}
                 <div className="calViews" role="tablist">
                     {(["day", "week", "month"] as View[]).map((option) => (
                         <button key={option} type="button" role="tab" aria-selected={view === option} onClick={() => changeView(option)}>
@@ -281,6 +318,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                         cursor={cursor}
                         now={now}
                         shown={shown}
+                        flashId={flashId}
                         onOpenDay={(day) => {
                             setCursor(day);
                             changeView("day");
@@ -294,6 +332,8 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                         days={days}
                         now={now}
                         shown={shown}
+                        flashId={flashId}
+                        focusAt={focusEvent && !focusEvent.allDay ? parseLocal(focusEvent.start) : undefined}
                         onOpenDay={(day) => {
                             setCursor(day);
                             changeView("day");
@@ -311,6 +351,7 @@ export default function CalendarPanel({ onClose }: { onClose: () => void }) {
                     isNew={!events.some((event) => event.id === draft.id)}
                     follows={follows}
                     previous={events}
+                    onOpenWork={onOpenWork}
                     onCancel={() => setDraft(null)}
                     onSave={(event) => {
                         saveEvent(event);
@@ -379,9 +420,9 @@ function Upcoming({ events, now, onOpen }: { events: CalendarEvent[]; now: Date;
             <h3>{TEXT.upcoming}</h3>
             {list.length === 0 && <p>{TEXT.nothingUpcoming}</p>}
             {list.map((occurrence) => (
-                <button key={occurrence.key} type="button" onClick={() => onOpen(occurrence)} style={{ "--event-color": CALENDAR_COLOR[occurrence.event.calendar] } as React.CSSProperties}>
+                <button key={occurrence.key} type="button" data-todo={todoOf(occurrence.event)} onClick={() => onOpen(occurrence)} style={{ "--event-color": CALENDAR_COLOR[occurrence.event.calendar] } as React.CSSProperties}>
                     <small>{sameDay(occurrence.start, now) ? TEXT.today : upcomingDay.format(occurrence.start)}{occurrence.event.allDay ? "" : ` · ${timeFormat.format(occurrence.start)}`}</small>
-                    <span>{occurrence.event.title || TEXT.untitled}</span>
+                    <span>{label(occurrence.event)}</span>
                 </button>
             ))}
         </div>
@@ -392,11 +433,12 @@ function eventStyle(occurrence: Occurrence) {
     return { "--event-color": CALENDAR_COLOR[occurrence.event.calendar] } as React.CSSProperties;
 }
 
-function MonthView({ days, cursor, now, shown, onOpenDay, onCreate, onOpen }: {
+function MonthView({ days, cursor, now, shown, flashId, onOpenDay, onCreate, onOpen }: {
     days: Date[];
     cursor: Date;
     now: Date;
     shown: Occurrence[];
+    flashId?: string;
     onOpenDay: (day: Date) => void;
     onCreate: (day: Date) => void;
     onOpen: (occurrence: Occurrence) => void;
@@ -451,13 +493,15 @@ function MonthView({ days, cursor, now, shown, onOpenDay, onCreate, onOpen }: {
                                 type="button"
                                 className="calChip"
                                 data-all-day={spansDays(occurrence)}
+                                data-todo={todoOf(occurrence.event)}
+                                data-flash={flashId === occurrence.event.id || undefined}
                                 style={eventStyle(occurrence)}
                                 draggable
                                 onDragStart={(event) => event.dataTransfer.setData("text/plain", occurrence.key)}
                                 onClick={() => onOpen(occurrence)}
                             >
                                 {!spansDays(occurrence) && <small>{timeFormat.format(occurrence.start)}</small>}
-                                <span>{occurrence.event.title || TEXT.untitled}</span>
+                                <span>{label(occurrence.event)}</span>
                             </button>
                         ))}
                         {items.length > 3 && (
@@ -470,10 +514,13 @@ function MonthView({ days, cursor, now, shown, onOpenDay, onCreate, onOpen }: {
     );
 }
 
-function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
+function TimeGrid({ days, now, shown, flashId, focusAt, onOpenDay, onCreate, onOpen }: {
     days: Date[];
     now: Date;
     shown: Occurrence[];
+    flashId?: string;
+    /** Scrolled to at the start instead of now. */
+    focusAt?: Date;
     onOpenDay: (day: Date) => void;
     onCreate: (start: Date, end: Date, allDay?: boolean, after?: string) => void;
     onOpen: (occurrence: Occurrence) => void;
@@ -495,7 +542,8 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     useLayoutEffect(() => {
         const scroller = scrollRef.current;
         if (!scroller) return;
-        const hour = days.some((day) => sameDay(day, new Date())) ? Math.max(0, new Date().getHours() - 1.5) : 7;
+        const hour = focusAt && days.some((day) => sameDay(day, focusAt)) ? Math.max(0, focusAt.getHours() + focusAt.getMinutes() / 60 - 1.5)
+            : days.some((day) => sameDay(day, new Date())) ? Math.max(0, new Date().getHours() - 1.5) : 7;
         scroller.scrollTop = Math.min(hour, 24 - scroller.clientHeight / HOUR) * HOUR;
     }, []);
 
@@ -705,8 +753,8 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                             onClick={(event) => { if (event.target === event.currentTarget) onCreate(day, day, true); }}
                         >
                             {items.map((occurrence) => (
-                                <button key={occurrence.key} type="button" className="calChip" data-all-day="true" style={eventStyle(occurrence)} onClick={() => onOpen(occurrence)}>
-                                    <span>{occurrence.event.title || TEXT.untitled}</span>
+                                <button key={occurrence.key} type="button" className="calChip" data-all-day="true" data-todo={todoOf(occurrence.event)} data-flash={flashId === occurrence.event.id || undefined} style={eventStyle(occurrence)} onClick={() => onOpen(occurrence)}>
+                                    <span>{label(occurrence.event)}</span>
                                 </button>
                             ))}
                         </div>
@@ -752,6 +800,8 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                                             title={`${occurrence.event.title || TEXT.untitled} · ${timeRange(occurrence)}${occurrence.event.notes ? `\n${occurrence.event.notes}` : ""}`}
                                             className="calEvent"
                                             data-short={short}
+                                            data-todo={todoOf(occurrence.event)}
+                                            data-flash={flashId === occurrence.event.id || undefined}
                                             data-dragged={drag && drag.kind !== "create" && drag.occurrence.key === occurrence.key}
                                             style={{
                                                 ...eventStyle(occurrence),
@@ -762,7 +812,7 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
                                                 width: `calc(${100 / columns}% - 3px)`,
                                             }}
                                         >
-                                            <strong>{occurrence.event.title || TEXT.untitled}</strong>
+                                            <strong>{label(occurrence.event)}</strong>
                                             {short ? <small> {timeFormat.format(occurrence.start)}</small> : <small>{timeRange(occurrence)}</small>}
                                             {!short && occurrence.event.location && <small className="calEventLocation">{occurrence.event.location}</small>}
                                             {!short && occurrence.event.notes && <span className="calEventNotes">{occurrence.event.notes}</span>}
@@ -808,8 +858,9 @@ function TimeGrid({ days, now, shown, onOpenDay, onCreate, onOpen }: {
     );
 }
 
-function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDelete }: {
+function EventEditor({ initial, isNew, follows, previous, onOpenWork, onCancel, onSave, onDelete }: {
     initial: CalendarEvent;
+    onOpenWork?: (todoId?: string) => void;
     isNew: boolean;
     follows: { title: string; now: boolean } | null;
     previous: CalendarEvent[];
@@ -897,6 +948,16 @@ function EventEditor({ initial, isNew, follows, previous, onCancel, onSave, onDe
                 </datalist>
                 <textarea placeholder={TEXT.notes} rows={3} value={event.notes ?? ""} onChange={(change) => setEvent({ ...event, notes: change.target.value })} />
                 {follows && isNew && <p className="calEditorHint">{TEXT.follows(follows.title, follows.now)}</p>}
+                {TODO_PREFIX.test(event.title) && (
+                    <p className="calEditorHint calTodoHint">
+                        {TEXT.todoHint}
+                        {!isNew && onOpenWork && (
+                            <button type="button" className="calButton" onClick={() => onOpenWork(todoIdFor(initial.id))}>
+                                <Briefcase size={14} aria-hidden="true" /> {TEXT.toWork}
+                            </button>
+                        )}
+                    </p>
+                )}
                 <label className="calToggle">
                     <input type="checkbox" checked={event.allDay} onChange={(change) => toggleAllDay(change.target.checked)} />
                     {TEXT.allDay}

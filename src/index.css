@@ -2488,6 +2488,164 @@ button:focus-visible {
 .calendarButton:hover::after,
 .calendarButton:focus-visible::after { opacity: 1; }
 
+/* Work panel (src/components/WorkPanel.tsx): TODOs as boxes. */
+.workButton {
+    position: fixed;
+    top: 20px;
+    right: 578px;
+    z-index: 10000;
+    width: 42px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    background: rgba(32, 39, 58, 0.9);
+    color: white;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    transition: transform 160ms ease, background-color 160ms ease;
+}
+.workButton:hover,
+.workButton:focus-visible { transform: translateY(-2px); background: #d9a514; }
+.workButton[aria-expanded="true"] { background: #d9a514; }
+.workButton::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: calc(100% + 9px);
+    right: 0;
+    width: max-content;
+    padding: 7px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    color: white;
+    background: rgba(24, 30, 48, 0.96);
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+}
+.workButton:hover::after,
+.workButton:focus-visible::after { opacity: 1; }
+
+.calendarPanel.workPanel { --cal-accent: #d9a514; }
+.workSwitch { display: inline-flex; align-items: center; gap: 6px; }
+.workTitle { flex: 0 0 auto; }
+.workNew { flex: 1; display: flex; gap: 8px; min-width: 200px; }
+.workNew input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    color: inherit;
+    background: rgba(255, 255, 255, 0.06);
+    font: inherit;
+}
+.workNew input:focus { outline: 2px solid color-mix(in srgb, var(--cal-accent) 70%, transparent); outline-offset: 0; }
+.workNew .calPrimary { display: inline-flex; align-items: center; gap: 5px; color: #241a00; }
+.workNew .calPrimary:disabled { opacity: 0.45; cursor: default; filter: none; }
+.workPanel .calViews small { opacity: 0.6; margin-left: 3px; }
+.workBody { flex: 1; overflow: auto; padding: 18px; }
+.workEmpty { margin: 40px auto; max-width: 460px; text-align: center; color: var(--cal-muted); }
+.workGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.workBox {
+    --todo: #f2c230;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 12px 10px;
+    border: 1px solid color-mix(in srgb, var(--todo) 55%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--todo) 16%, rgba(22, 25, 38, 0.97));
+    transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+.workBox[data-status="done"] { --todo: #3ec27a; }
+.workBox[data-status="declined"] { --todo: #8a8f9c; }
+.workBox[data-status="declined"] .workBoxTitle { text-decoration: line-through; opacity: 0.7; }
+.workBox[data-flash] { animation: workFlash 0.8s ease-in-out 3; }
+@keyframes workFlash { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--todo) 75%, transparent); } }
+.workBoxTop { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+.workStatus {
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: #15171f;
+    background: var(--todo);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.workDue {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 6px;
+    color: var(--cal-muted);
+    background: transparent;
+    font-size: 11px !important;
+}
+button.workDue { cursor: pointer; color: rgba(255, 255, 255, 0.8); }
+button.workDue:hover { background: rgba(255, 255, 255, 0.1); }
+.workBoxTitle,
+.workBoxNotes {
+    width: 100%;
+    padding: 4px 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    resize: none;
+    field-sizing: content;
+}
+.workBoxTitle { font-size: 15px; font-weight: 650; min-height: 30px; }
+.workBoxNotes { min-height: 40px; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.workBoxTitle:hover,
+.workBoxNotes:hover { border-color: rgba(255, 255, 255, 0.12); }
+.workBoxTitle:focus,
+.workBoxNotes:focus { outline: none; border-color: color-mix(in srgb, var(--todo) 70%, transparent); background: rgba(0, 0, 0, 0.2); }
+.workBoxActions { display: flex; align-items: center; gap: 6px; }
+.workBoxActions > span { flex: 1; }
+.workBoxActions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 12px !important;
+    cursor: pointer;
+}
+.workBoxActions .workDone:hover { background: #3ec27a; border-color: #3ec27a; color: #0f1a12; }
+.workBoxActions .workDecline:hover { background: #8a8f9c; border-color: #8a8f9c; color: #15171f; }
+.workBoxActions .workReopen:hover { background: #f2c230; border-color: #f2c230; color: #241a00; }
+.workBoxActions .workDelete { width: 28px; padding: 0; justify-content: center; border-color: transparent; background: transparent; opacity: 0.6; }
+.workBoxActions .workDelete:hover { opacity: 1; background: rgba(239, 90, 90, 0.25); }
+
+/* TODO entries in the calendar. */
+.calTodoHint { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.calTodoHint .calButton { display: inline-flex; align-items: center; gap: 5px; height: 28px; }
+[data-todo="done"] { --event-color: #3ec27a !important; }
+[data-todo="declined"] { --event-color: #8a8f9c !important; text-decoration: line-through; }
+.calChip[data-flash],
+.calEvent[data-flash] { animation: calFlash 0.8s ease-in-out 3; z-index: 3; }
+@keyframes calFlash { 50% { box-shadow: 0 0 0 3px white; } }
+
 /* Full screen: hides the browser's tabs and bars. */
 .fullscreenButton {
     position: fixed;
@@ -2515,7 +2673,7 @@ button:focus-visible {
 .patientButton {
     position: fixed;
     top: 20px;
-    right: 578px;
+    right: 628px;
     z-index: 10000;
     width: 42px;
     height: 40px;
@@ -3063,6 +3221,9 @@ button:focus-visible {
     .calendarButton { top: 236px; right: 10px; width: 40px; height: 40px; }
     .patientButton { top: 282px; right: 10px; width: 40px; height: 40px; }
     .fullscreenButton { top: 376px; right: 10px; width: 40px; height: 40px; }
+    .workButton { top: 422px; right: 10px; width: 40px; height: 40px; }
+    .workSwitch span, .workNew .calPrimary span { display: none; }
+    .workBody { padding: 10px; }
     .patientCard { top: 10px; left: 10px; right: 58px; width: auto; max-height: 45vh; padding: 10px 12px; }
     .patientCardHint, .patientCardOthers, .patientCardEval { display: none; }
     /* Above the character bar, which is raised on phones. */

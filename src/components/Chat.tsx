@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 
 import { loadStoredConversations, updateStoredMessages, upsertConversationNode } from "../data/conversationStorage";
 import { recall, searchHistory } from "../utils/historySearch";
-import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, Square, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor, Expand, Shrink } from "lucide-react";
+import { Mic, MicOff, Lock, Check, LoaderCircle, GitBranch, List, CornerDownRight, Pause, Play, Square, PencilLine, CalendarDays, Maximize2, Minimize2, Volume2, VolumeX, Stethoscope, Shuffle, Undo2, BookOpen, SlidersHorizontal, ChevronDown, Monitor, Expand, Shrink, Briefcase } from "lucide-react";
 import { ANSWER_LENGTHS, DATASET_CREDIT, DEFAULT_PATIENT_STYLE, INTENSITIES, PATIENT_CASES, TEMPERAMENTS, randomDatasetCase, type DatasetCase, type PatientStyle, type Temperament } from "../data/patients";
 import { useTopicProgress } from "../hooks/useTopicProgress";
 import {
@@ -1239,6 +1239,7 @@ const USER_SKETCH_COLOR = "#9fc6ff";
 const LazyYouTubePanel = lazy(() => import("./YouTubePanel"));
 const LazyPokemonPanel = lazy(() => import("./PokemonPanel"));
 const LazyCalendarPanel = lazy(() => import("./CalendarPanel"));
+const LazyWorkPanel = lazy(() => import("./WorkPanel"));
 const LazyExampleInterview = lazy(() => import("./ExampleInterview"));
 const LazyMinimap = lazy(() => import("./outdoor/Minimap"));
 
@@ -1873,6 +1874,21 @@ export default function Chat({
     }, []);
     const [calendarOpen, setCalendarOpen] = useState(false);
     const closeCalendar = useCallback(() => setCalendarOpen(false), []);
+    const [workOpen, setWorkOpen] = useState(false);
+    const closeWork = useCallback(() => setWorkOpen(false), []);
+    /** Where a jump between the calendar and the work panel lands. */
+    const [calendarFocus, setCalendarFocus] = useState<string | undefined>();
+    const [workFocus, setWorkFocus] = useState<string | undefined>();
+    const openWork = useCallback((todoId?: string) => {
+        setWorkFocus(todoId);
+        setCalendarOpen(false);
+        setWorkOpen(true);
+    }, []);
+    const openCalendarAt = useCallback((eventId?: string) => {
+        setCalendarFocus(eventId);
+        setWorkOpen(false);
+        setCalendarOpen(true);
+    }, []);
     // What to show when the viewer is opened from a character's PC.
     const [youtubeRequest, setYoutubeRequest] = useState<YouTubeRequest | null>(null);
     const [focusPc, setFocusPc] = useState<CharacterId | null>(null);
@@ -2939,12 +2955,31 @@ ${topicGuidance}
             <button
                 className="calendarButton"
                 type="button"
-                onClick={() => setCalendarOpen((open) => !open)}
+                onClick={() => {
+                    setCalendarFocus(undefined);
+                    setWorkOpen(false);
+                    setCalendarOpen((open) => !open);
+                }}
                 aria-expanded={calendarOpen}
                 aria-label="Calendar"
                 data-tooltip="Calendar"
             >
                 <CalendarDays size={20} aria-hidden="true" />
+            </button>
+
+            <button
+                className="workButton"
+                type="button"
+                onClick={() => {
+                    setWorkFocus(undefined);
+                    setCalendarOpen(false);
+                    setWorkOpen((open) => !open);
+                }}
+                aria-expanded={workOpen}
+                aria-label="Work"
+                data-tooltip="Work: TODOs"
+            >
+                <Briefcase size={20} aria-hidden="true" />
             </button>
 
             <button
@@ -3001,7 +3036,13 @@ ${topicGuidance}
 
             {calendarOpen && (
                 <Suspense fallback={null}>
-                    <LazyCalendarPanel onClose={closeCalendar} />
+                    <LazyCalendarPanel onClose={closeCalendar} onOpenWork={openWork} focusEventId={calendarFocus} />
+                </Suspense>
+            )}
+
+            {workOpen && (
+                <Suspense fallback={null}>
+                    <LazyWorkPanel onClose={closeWork} onOpenCalendar={openCalendarAt} focusId={workFocus} />
                 </Suspense>
             )}
 

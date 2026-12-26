@@ -1,9 +1,10 @@
-// Keeps this browser's conversations and calendar in step with the server, so every computer sees all
+// Keeps this browser's conversations, calendar, TODOs and video library in step with the server, so every computer sees all
 // of them. The browser loads only the index (titles, dates, lengths); a conversation from
 // another computer is fetched when it is opened or searched. Changes made here are sent up
 // a few seconds after they happen. Needs the owner's password (the usage panel's).
 
 import { calendarChanges, mergeCalendar, onLocalCalendarChange, type CalendarEntry } from "../utils/calendar";
+import { mergeTodos, onLocalTodosChange, todoChanges, type TodoEntry } from "../utils/todos";
 import { libraryChanges, mergeLibrary, onLocalLibraryChange, type LibraryEntry } from "../utils/videoLibrary";
 import { loadStoredConversations, saveFetchedConversations, type StoredConversation } from "./conversationStorage";
 
@@ -196,6 +197,20 @@ async function sendLibrary(remote: LibraryEntry[]) {
     mergeLibrary(result.library);
 }
 
+/** Sends what changed in the work panel here; the server answers with the TODOs of all computers. */
+async function sendTodos(remote: TodoEntry[]) {
+    const changes = todoChanges(remote);
+    if (!changes.length) return;
+    const result = await call<{ todos: TodoEntry[] }>("todos", { entries: changes });
+    if (!result) return;
+    todosOnServer = result.todos;
+    lastIndex = null; // The index changed: read it whole next time.
+    mergeTodos(result.todos);
+}
+
+/** The server's TODOs as last seen this visit (null: not yet). */
+let todosOnServer: TodoEntry[] | null = null;
+
 /** The server's video library as last seen this visit (null: not yet). */
 let libraryOnServer: LibraryEntry[] | null = null;
 
@@ -203,7 +218,7 @@ let libraryOnServer: LibraryEntry[] | null = null;
 let calendarOnServer: CalendarEntry[] | null = null;
 
 /** The index as last read this visit, with its version: asked again, the server only says whether it changed. */
-type IndexReply = { conversations: RemoteMeta[]; calendar?: CalendarEntry[]; library?: LibraryEntry[]; etag?: string | null; unchanged?: boolean };
+type IndexReply = { conversations: RemoteMeta[]; calendar?: CalendarEntry[]; library?: LibraryEntry[]; todos?: TodoEntry[]; etag?: string | null; unchanged?: boolean };
 let lastIndex: (IndexReply & { etag: string }) | null = null;
 
 let running: Promise<void> | null = null;
@@ -227,6 +242,14 @@ export function syncNow(): Promise<void> {
             } catch (error) {
                 // The conversations are still synchronized.
                 calendarError = error;
+            }
+            try {
+                // After the calendar: TODOs from calendar entries are then linked already.
+                todosOnServer = index.todos ?? [];
+                mergeTodos(todosOnServer);
+                await sendTodos(todosOnServer);
+            } catch (error) {
+                calendarError ??= error;
             }
             try {
                 libraryOnServer = index.library ?? [];
@@ -402,6 +425,18 @@ export function startConversationSync() {
             if (!calendarOnServer) return void syncNow();
             sendCalendar(calendarOnServer).catch((error) => {
                 console.error("Calendar sync:", error);
+                setStatus(failedStatus(error));
+            });
+        }, CALENDAR_DELAY_MS);
+    });
+    let todosTimer: number | undefined;
+    onLocalTodosChange(() => {
+        if (status.state === "notConfigured" || status.state === "needsPassword" || Date.now() < pausedUntil) return;
+        window.clearTimeout(todosTimer);
+        todosTimer = window.setTimeout(() => {
+            if (!todosOnServer) return void syncNow();
+            sendTodos(todosOnServer).catch((error) => {
+                console.error("TODO sync:", error);
                 setStatus(failedStatus(error));
             });
         }, CALENDAR_DELAY_MS);

@@ -3,6 +3,7 @@ import { watchElement } from "./voiceMeter";
 import { sendRealtimeText, startRealtimeVoiceSession } from "./realtimeVoice";
 import { describeFeed, loadFeed } from "./characterFeed";
 import { calendarContext } from "./calendar";
+import { todoContext } from "./todos";
 import { memoryContext, remember } from "./memory";
 import { recordUsage, type UsageEvent } from "./claudeUsage";
 import { COMPUTER_OFFLINE_NOTE, COMPUTER_TOOLS, isComputerTool } from "./computerBridge";
@@ -1029,7 +1030,8 @@ export class GroupConversation {
     private settingsWithMemory() {
         const mode = this.mode === "professional" ? `\n\n${PROFESSIONAL_RULES}` : "";
         const computer = this.patients ? "" : `\n\n${this.computerNote ?? COMPUTER_OFFLINE_NOTE}`;
-        return `${this.settings}\n\n${memoryContext()}\n\n${calendarContext()}${mode}${computer}`;
+        const work = todoContext();
+        return `${this.settings}\n\n${memoryContext()}\n\n${calendarContext()}${work ? `\n\n${work}` : ""}${mode}${computer}`;
     }
 
     private recordUserLine(text: string, to: CharacterId, heardBy: CharacterId, attachments: AiAttachment[] = []) {

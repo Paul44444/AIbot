@@ -33,7 +33,11 @@ type Index = {
     calendar?: Record<string, CalendarEntry>;
     /** Videos watched and words picked from them (see src/utils/videoLibrary.ts), also in the index. */
     library?: Record<string, LibraryEntry>;
+    /** The work panel's TODOs (see src/utils/todos.ts), also in the index. */
+    todos?: Record<string, TodoEntry>;
 };
+type TodoEntry = { id: string; updatedAt: number; deleted?: true; [field: string]: unknown };
+const TODO_STATUSES = ["open", "done", "declined"];
 type LibraryEntry = { id: string; updatedAt: number; deleted?: true; kind?: "video" | "word"; video?: string; data?: Record<string, unknown> };
 const VIDEO_ID = /^[\w-]{6,20}$/;
 const text = (value: unknown, limit: number) => String(value ?? "").slice(0, limit);
@@ -66,6 +70,25 @@ function libraryEntry(raw: unknown): LibraryEntry | null {
             word: word.join(":").slice(0, 60), pronunciation: text(data.pronunciation, 200), translation: text(data.translation, 500),
             at: number(data.at), line: text(data.line, 400), addedAt: number(data.addedAt),
         },
+    };
+}
+
+/** A TODO with only the fields it should have, or null if it makes no sense. */
+function todoEntry(raw: unknown): TodoEntry | null {
+    const entry = raw as Record<string, unknown> | null;
+    if (!entry || typeof entry.id !== "string" || !ID.test(entry.id)) return null;
+    const updatedAt = number(entry.updatedAt);
+    if (entry.deleted) return { id: entry.id, deleted: true, updatedAt };
+    if (!TODO_STATUSES.includes(String(entry.status))) return null;
+    return {
+        id: entry.id,
+        title: text(entry.title, 500),
+        status: entry.status,
+        createdAt: number(entry.createdAt),
+        updatedAt,
+        ...(entry.notes ? { notes: text(entry.notes, 20_000) } : {}),
+        ...(typeof entry.eventId === "string" && ID.test(entry.eventId) ? { eventId: entry.eventId } : {}),
+        ...(LOCAL_TIME.test(String(entry.due)) ? { due: entry.due, allDay: Boolean(entry.allDay) } : {}),
     };
 }
 
@@ -204,6 +227,7 @@ export async function conversationSync(body: Record<string, unknown> | undefined
                 conversations: Object.values(index?.value.conversations ?? {}),
                 calendar: Object.values(index?.value.calendar ?? {}),
                 library: Object.values(index?.value.library ?? {}),
+                todos: Object.values(index?.value.todos ?? {}),
             });
         }
         // Calendar changes from one computer; answers with the calendar of all of them.
@@ -232,6 +256,19 @@ export async function conversationSync(body: Record<string, unknown> | undefined
             };
             const index = incoming.length ? await updateIndex(merge) : (await read<Index>(INDEX))?.value;
             return res.status(200).json({ configured: true, library: Object.values(index?.library ?? {}) });
+        }
+        // TODO changes from one computer; answers with the TODOs of all of them.
+        if (op === "todos") {
+            const incoming = (Array.isArray(body?.entries) ? body.entries : []).slice(0, MAX_ENTRIES)
+                .map(todoEntry).filter((entry): entry is TodoEntry => Boolean(entry));
+            const merge = (index: Index) => {
+                const todos = index.todos ??= {};
+                for (const entry of incoming) {
+                    if (!Object.hasOwn(todos, entry.id) || entry.updatedAt > todos[entry.id].updatedAt) todos[entry.id] = entry;
+                }
+            };
+            const index = incoming.length ? await updateIndex(merge) : (await read<Index>(INDEX))?.value;
+            return res.status(200).json({ configured: true, todos: Object.values(index?.todos ?? {}) });
         }
         if (op === "get") {
             const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, MAX_IDS);
