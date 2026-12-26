@@ -38,6 +38,7 @@ const TEXT = GERMAN ? {
     follows: (title: string, now: boolean) => `Schließt an „${title}“ an${now ? " und endet jetzt" : ""}.`,
     after: (title: string) => `nach „${title}“`,
     zoomHint: "Zoomen: Mausrad gedrückt halten und scrollen (oder Strg + Mausrad, am Trackpad zwei Finger spreizen)",
+    nextDay: "Endet am nächsten Tag (über Mitternacht).",
     work: "Arbeit", toWork: "Im Arbeitspanel zeigen", todoHint: "Beginnt der Titel mit „TODO:“, steht der Termin auch im Arbeitspanel.",
     repeats: { none: "Nie", daily: "Täglich", weekly: "Wöchentlich", monthly: "Monatlich", yearly: "Jährlich" } as Record<Repeat, string>,
     calendars: { personal: "Privat", work: "Arbeit", family: "Familie", important: "Wichtig", other: "Sonstiges" } as Record<CalendarId, string>,
@@ -51,6 +52,7 @@ const TEXT = GERMAN ? {
     follows: (title: string, now: boolean) => `Follows on from “${title}”${now ? " and ends now" : ""}.`,
     after: (title: string) => `after “${title}”`,
     zoomHint: "Zoom: hold the mouse wheel down and scroll (or Ctrl + wheel, or pinch on a trackpad)",
+    nextDay: "Ends the next day (over midnight).",
     work: "Work", toWork: "Show in the work panel", todoHint: "A title starting with “TODO:” also puts the entry in the work panel.",
     repeats: { none: "Never", daily: "Every day", weekly: "Every week", monthly: "Every month", yearly: "Every year" } as Record<Repeat, string>,
     calendars: { personal: "Personal", work: "Work", family: "Family", important: "Important", other: "Other" } as Record<CalendarId, string>,
@@ -714,9 +716,9 @@ function TimeGrid({ days, now, shown, flashId, focusAt, onOpenDay, onCreate, onO
     /** The drag with the pointer at `at`. */
     const advance = (current: Drag, at: number): Drag => {
         if (current.kind === "create") {
-            // A new appointment stays within the day it was started on.
+            // A new appointment starts on the day it was begun on and may run over midnight into the next (23:30 – 00:30).
             const dayStart = current.day * 1440;
-            return { ...current, current: Math.min(dayStart + 1440, Math.max(dayStart, at)) };
+            return { ...current, current: Math.min(dayStart + 2 * 1440, days.length * 1440, Math.max(dayStart, at)) };
         }
         if (current.kind === "move") return { ...current, at: at - current.offset };
         return { ...current, at: Math.max(current.startAt + SNAP, at - current.offset) };
@@ -860,19 +862,22 @@ function TimeGrid({ days, now, shown, flashId, focusAt, onOpenDay, onCreate, onO
                                         </div>
                                     );
                                 })}
-                                {drag?.kind === "create" && drag.day === index && drag.current !== drag.anchor && (
-                                    <div
-                                        className="calEvent calGhost"
-                                        style={{
-                                            top: (Math.min(drag.anchor, drag.current) % 1440) / 60 * HOUR,
-                                            height: Math.abs(drag.current - drag.anchor) / 60 * HOUR,
-                                            left: 1,
-                                            width: "calc(100% - 3px)",
-                                        }}
-                                    >
-                                        <small>{timeFormat.format(dateAt(Math.min(drag.anchor, drag.current)))} – {timeFormat.format(dateAt(Math.max(drag.anchor, drag.current)))}</small>
-                                    </div>
-                                )}
+                                {drag?.kind === "create" && drag.current !== drag.anchor && (() => {
+                                    // The part of the new appointment in this day (it may go on in the next one).
+                                    const from = Math.min(drag.anchor, drag.current);
+                                    const to = Math.max(drag.anchor, drag.current);
+                                    const top = Math.max(from, index * 1440);
+                                    const bottom = Math.min(to, (index + 1) * 1440);
+                                    if (bottom <= top) return null;
+                                    return (
+                                        <div
+                                            className="calEvent calGhost"
+                                            style={{ top: (top - index * 1440) / 60 * HOUR, height: (bottom - top) / 60 * HOUR, left: 1, width: "calc(100% - 3px)" }}
+                                        >
+                                            {top === from && <small>{timeFormat.format(dateAt(from))} – {timeFormat.format(dateAt(to))}</small>}
+                                        </div>
+                                    );
+                                })()}
                                 {!drag && hover?.day === index && (() => {
                                     const top = Math.max(0, minutesBetween(day, hover.start));
                                     const bottom = Math.min(1440, minutesBetween(day, hover.end));
@@ -927,11 +932,35 @@ function EventEditor({ initial, isNew, follows, previous, onOpenWork, onCancel, 
     const [startDate, startTime = "09:00"] = event.start.split("T");
     const [endDate, endTime = "10:00"] = event.end.split("T");
 
-    /** Moving the start keeps the length, like in other calendars. */
+    const nextDay = (date: string) => dateKey(addDays(parseLocal(date), 1));
+    /** The end time on the start's day, or on the day after when it isn't later than the start (23:30 – 00:30). */
+    const endAfter = (start: string, time: string) => {
+        const [day, startClock] = start.split("T");
+        return `${time > startClock ? day : nextDay(day)}T${time}`;
+    };
+    /** Ends on the day after the start, at an earlier time: runs over midnight. */
+    const overnight = (start: string, end: string) => !event.allDay && end.split("T")[0] === nextDay(start.split("T")[0]) && end.split("T")[1] <= start.split("T")[1];
+
+    /**
+     * A new start time leaves the end alone (only if the end would come first does it move to the next day).
+     * A new start date takes the end along to the new day.
+     */
     const changeStart = (date: string, time: string) => {
         const start = `${date}T${time}`;
-        const length = parseLocal(event.end).getTime() - parseLocal(event.start).getTime();
-        setEvent({ ...event, start, end: toLocal(new Date(parseLocal(start).getTime() + Math.max(0, length))) });
+        let end = event.end;
+        if (date !== startDate) {
+            const days = Math.round((parseLocal(date).getTime() - parseLocal(startDate).getTime()) / DAY);
+            end = toLocal(addDays(parseLocal(event.end), days));
+        }
+        if (!event.allDay && parseLocal(end) <= parseLocal(start)) end = endAfter(start, end.split("T")[1]);
+        setEvent({ ...event, start, end });
+    };
+
+    /** An end time earlier than the start means the next day; an overnight end set later again comes back to the start day. */
+    const changeEndTime = (time: string) => {
+        const onStartDay = endDate === startDate;
+        const end = onStartDay || overnight(event.start, event.end) ? endAfter(event.start, time) : `${endDate}T${time}`;
+        setEvent({ ...event, end });
     };
 
     const toggleAllDay = (allDay: boolean) => {
@@ -952,7 +981,9 @@ function EventEditor({ initial, isNew, follows, previous, onOpenWork, onCancel, 
         if (event.allDay) {
             if (end.split("T")[0] < start.split("T")[0]) end = start;
         } else if (parseLocal(end) <= parseLocal(start)) {
-            end = addMinutes(start, 60);
+            // 23:30 to 00:30 on the same date: over midnight.
+            const overMidnight = endAfter(start, end.split("T")[1]);
+            end = parseLocal(overMidnight) > parseLocal(start) ? overMidnight : addMinutes(start, 60);
         }
         onSave({
             ...event,
@@ -1010,8 +1041,9 @@ function EventEditor({ initial, isNew, follows, previous, onOpenWork, onCancel, 
                 <div className="calEditorRow">
                     <span>{TEXT.ends}</span>
                     <input type="date" required value={endDate} onChange={(change) => change.target.value && setEvent({ ...event, end: `${change.target.value}T${endTime}` })} />
-                    {!event.allDay && <input type="time" required value={endTime} onChange={(change) => change.target.value && setEvent({ ...event, end: `${endDate}T${change.target.value}` })} />}
+                    {!event.allDay && <input type="time" required value={endTime} onChange={(change) => change.target.value && changeEndTime(change.target.value)} />}
                 </div>
+                {!event.allDay && endDate === nextDay(startDate) && <p className="calEditorHint calNextDay">{TEXT.nextDay}</p>}
                 <div className="calEditorRow">
                     <span><RepeatIcon size={14} aria-hidden="true" /> {TEXT.repeat}</span>
                     <select value={event.repeat} onChange={(change) => setEvent({ ...event, repeat: change.target.value as Repeat })}>
