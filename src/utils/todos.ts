@@ -27,7 +27,12 @@ export type Todo = {
     urgent?: boolean;
     /** A big project: a wider box. */
     big?: boolean;
+    /** When it was marked done (ms); only while done. */
+    doneAt?: number;
 };
+
+/** When a done TODO was finished; for ones done before this was recorded, their last change. */
+export const doneTime = (todo: Todo) => todo.doneAt ?? todo.updatedAt;
 
 export type TodoEntry = Todo | { id: string; deleted: true; updatedAt: number };
 
@@ -108,6 +113,10 @@ export function updateTodo(id: string, change: Partial<Pick<Todo, "title" | "not
     const current = todos.find((todo) => todo.id === id);
     if (!current) return;
     const next: Todo = { ...current, ...change, updatedAt: nextChange(id) };
+    if (change.status !== undefined) {
+        if (change.status !== "done") delete next.doneAt;
+        else if (current.status !== "done") next.doneAt = Date.now();
+    }
     save(todos.map((todo) => todo.id === id ? next : todo), true);
     // A new title goes to the calendar entry too, which keeps its "TODO:".
     if (change.title !== undefined && current.eventId) {
@@ -193,7 +202,11 @@ export function mergeTodos(remote: TodoEntry[]) {
 /** What the characters know about the user's work plan, for their instructions. */
 export function todoContext() {
     const open = todos.filter((todo) => todo.status === "open");
-    if (!open.length) return "";
+    const today = new Date().toDateString();
+    const doneToday = todos.filter((todo) => todo.status === "done" && new Date(doneTime(todo)).toDateString() === today);
+    const finished = doneToday.length
+        ? `\nDone today (${doneToday.length}; you may acknowledge it warmly, once):\n${doneToday.slice(-15).map((todo) => `- ${todo.title || "(untitled)"}`).join("\n")}`
+        : "";
     const list = open.slice(-25).map((todo) => `- ${todo.urgent ? "[URGENT] " : ""}${todo.big ? "[big project] " : ""}${todo.title || "(untitled)"}${todo.due ? ` (in the calendar: ${todo.due.replace("T", " ")})` : ""}`);
-    return `[Work plan] Open TODOs in the user's work panel (the briefcase button at the top):\n${list.join("\n")}`;
+    return `[Work plan] Open TODOs in the user's work panel (the briefcase button at the top):\n${list.join("\n") || "(none)"}${finished}`;
 }

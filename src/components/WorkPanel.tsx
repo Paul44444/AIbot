@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Ban, CalendarDays, Check, Flame, Mountain, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { addTodo, deleteTodo, getTodos, subscribe, updateTodo, type Todo, type TodoStatus } from "../utils/todos";
-import { getEvents, parseLocal, subscribe as subscribeCalendar } from "../utils/calendar";
+import { addTodo, deleteTodo, doneTime, getTodos, subscribe, updateTodo, type Todo, type TodoStatus } from "../utils/todos";
+import { addDays, dateKey, getEvents, parseLocal, startOfDay, subscribe as subscribeCalendar } from "../utils/calendar";
 import { syncNow } from "../data/conversationSync";
 import SyncBadge from "./SyncBadge";
 
@@ -24,6 +24,14 @@ const TEXT = GERMAN ? {
     empty: "Noch keine TODOs. Schreib oben eins hin, oder trag im Kalender einen Termin ein, der mit „TODO:“ beginnt.",
     emptyFilter: "Hier ist gerade nichts.",
     confirmDelete: (title: string) => `„${title}“ löschen?`,
+    doneAt: (when: string) => `Erledigt ${when}`,
+    today: "Heute", yesterday: "Gestern",
+    doneCount: (count: number) => `${count} erledigt`,
+    statToday: "heute", statWeek: "letzte 7 Tage", statStreak: "Tage in Folge", statBest: "bester Tag",
+    chartLabel: "Erledigt pro Tag, die letzten 30 Tage",
+    praise: (count: number) => count >= 8 ? "Wahnsinnstag!" : count >= 5 ? "Starker Tag!" : count >= 3 ? "Gut geschafft!" : "",
+    toast: (count: number) => count === 1 ? "Erledigt! Das erste heute." : `Erledigt! Heute schon ${count}.`,
+    noDone: "Noch nichts erledigt. Das erste Häkchen wartet.",
     fromCalendar: "Aus dem Kalender. Ein Termin, der mit „TODO:“ beginnt, landet hier von selbst.",
 } : {
     title: "Work", newTodo: "New TODO … (Enter)", add: "Add", close: "Close work panel",
@@ -35,11 +43,40 @@ const TEXT = GERMAN ? {
     empty: "No TODOs yet. Write one above, or put an entry starting with “TODO:” in the calendar.",
     emptyFilter: "Nothing here right now.",
     confirmDelete: (title: string) => `Delete “${title}”?`,
+    doneAt: (when: string) => `Done ${when}`,
+    today: "Today", yesterday: "Yesterday",
+    doneCount: (count: number) => `${count} done`,
+    statToday: "today", statWeek: "last 7 days", statStreak: "day streak", statBest: "best day",
+    chartLabel: "Done per day, the last 30 days",
+    praise: (count: number) => count >= 8 ? "What a day!" : count >= 5 ? "Strong day!" : count >= 3 ? "Well done!" : "",
+    toast: (count: number) => count === 1 ? "Done! The first one today." : `Done! ${count} today already.`,
+    noDone: "Nothing done yet. The first tick is waiting.",
     fromCalendar: "From the calendar. An entry starting with “TODO:” lands here by itself.",
 };
 
 const dueFormat = new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short" });
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit" });
+const dayHeading = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const dayShort = new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+
+function doneLabel(todo: Todo) {
+    const at = new Date(doneTime(todo));
+    const key = dateKey(at);
+    const day = key === dateKey(new Date()) ? TEXT.today : key === dateKey(addDays(new Date(), -1)) ? TEXT.yesterday : dayShort.format(at);
+    return TEXT.doneAt(`${day}, ${timeFormat.format(at)}`);
+}
+
+/** Done TODOs per local day ("YYYY-MM-DD"), each day's newest first. */
+function doneByDay(todos: Todo[]) {
+    const days = new Map<string, Todo[]>();
+    for (const todo of todos) {
+        if (todo.status !== "done") continue;
+        const key = dateKey(new Date(doneTime(todo)));
+        days.set(key, [...(days.get(key) ?? []), todo]);
+    }
+    for (const list of days.values()) list.sort((a, b) => doneTime(b) - doneTime(a));
+    return days;
+}
 
 function dueLabel(todo: Todo) {
     if (!todo.due) return "";
@@ -62,6 +99,19 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
         return saved === "open" || saved === "done" || saved === "declined" || saved === "urgent" || saved === "big" ? saved : "all";
     });
     const [flash, setFlash] = useState(focusId);
+    const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
+    useEffect(() => {
+        if (!toast) return;
+        const timer = window.setTimeout(() => setToast(null), 2600);
+        return () => window.clearTimeout(timer);
+    }, [toast]);
+    /** Marks a TODO done and says how many that makes today. */
+    const markDone = (todo: Todo) => {
+        updateTodo(todo.id, { status: "done" });
+        const today = dateKey(new Date());
+        const count = getTodos().filter((candidate) => candidate.status === "done" && dateKey(new Date(doneTime(candidate))) === today).length;
+        setToast({ text: TEXT.toast(count), key: Date.now() });
+    };
     const panelRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -159,7 +209,21 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
             </header>
 
             <div className="workBody">
-                {shown.length === 0 ? (
+                {filter === "done" ? (
+                    <DoneChronicle
+                        todos={todos}
+                        render={(todo) => (
+                            <TodoBox
+                                key={todo.id}
+                                todo={todo}
+                                flash={flash === todo.id}
+                                linked={!!todo.eventId && eventIds.has(todo.eventId)}
+                                onOpenCalendar={() => onOpenCalendar(todo.eventId)}
+                                onDone={markDone}
+                            />
+                        )}
+                    />
+                ) : shown.length === 0 ? (
                     <p className="workEmpty">{todos.length ? TEXT.emptyFilter : TEXT.empty}</p>
                 ) : (
                     <ul className="workGrid">
@@ -170,11 +234,13 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
                                 flash={flash === todo.id}
                                 linked={!!todo.eventId && eventIds.has(todo.eventId)}
                                 onOpenCalendar={() => onOpenCalendar(todo.eventId)}
+                                onDone={markDone}
                             />
                         ))}
                     </ul>
                 )}
             </div>
+            {toast && <div key={toast.key} className="workToast" role="status"><Check size={18} aria-hidden="true" /> {toast.text}</div>}
         </div>
     );
 }
@@ -186,7 +252,73 @@ function matches(todo: Todo, filter: Filter) {
     return todo.status === filter;
 }
 
-function TodoBox({ todo, flash, linked, onOpenCalendar }: { todo: Todo; flash: boolean; linked: boolean; onOpenCalendar: () => void }) {
+/** The done TODOs as a chronicle: a bar per day for the last 30 days, then each day with what was finished. */
+function DoneChronicle({ todos, render }: { todos: Todo[]; render: (todo: Todo) => React.ReactNode }) {
+    const days = useMemo(() => doneByDay(todos), [todos]);
+    const today = startOfDay(new Date());
+    const last30 = Array.from({ length: 30 }, (_, index) => addDays(today, index - 29));
+    const counts = last30.map((day) => days.get(dateKey(day))?.length ?? 0);
+    const most = Math.max(1, ...counts);
+    const best = Math.max(0, ...[...days.values()].map((list) => list.length));
+    const week = counts.slice(-7).reduce((sum, count) => sum + count, 0);
+    // Days in a row with something done, up to today (today may still be empty).
+    let streak = 0;
+    for (let day = counts[29] ? today : addDays(today, -1); days.has(dateKey(day)); day = addDays(day, -1)) streak += 1;
+    const keys = [...days.keys()].sort().reverse();
+    const scrollTo = (key: string) => document.getElementById(`workDay-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    if (!keys.length) return <p className="workEmpty">{TEXT.noDone}</p>;
+    return (
+        <div className="workChronicle">
+            <section className="workStats">
+                <div className="workStatTiles">
+                    <div><strong>{counts[29]}</strong><span>{TEXT.statToday}</span></div>
+                    <div><strong>{week}</strong><span>{TEXT.statWeek}</span></div>
+                    <div><strong>{streak}</strong><span>{TEXT.statStreak}</span></div>
+                    <div><strong>{best}</strong><span>{TEXT.statBest}</span></div>
+                </div>
+                <div className="workBars" role="img" aria-label={TEXT.chartLabel}>
+                    {last30.map((day, index) => {
+                        const count = counts[index];
+                        const key = dateKey(day);
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                className="workBar"
+                                data-today={index === 29 || undefined}
+                                data-best={count > 0 && count === best || undefined}
+                                disabled={!count}
+                                title={`${dayShort.format(day)}: ${TEXT.doneCount(count)}`}
+                                onClick={() => scrollTo(key)}
+                            >
+                                {count > 0 && <small>{count}</small>}
+                                <i style={{ height: `calc((100% - 15px) * ${count ? Math.max(0.08, count / most) : 0})` }} />
+                            </button>
+                        );
+                    })}
+                </div>
+            </section>
+            {keys.map((key) => {
+                const list = days.get(key)!;
+                const day = parseLocal(key);
+                const name = key === dateKey(today) ? TEXT.today : key === dateKey(addDays(today, -1)) ? TEXT.yesterday : "";
+                return (
+                    <section key={key} id={`workDay-${key}`} className="workDay" data-size={list.length >= 5 ? "big" : list.length >= 3 ? "good" : undefined}>
+                        <h3>
+                            <span>{name ? `${name} · ` : ""}{dayHeading.format(day)}</span>
+                            <span className="workDayCount"><Check size={14} aria-hidden="true" /> {TEXT.doneCount(list.length)}</span>
+                            {TEXT.praise(list.length) && <span className="workDayPraise">{TEXT.praise(list.length)}</span>}
+                        </h3>
+                        <ul className="workGrid">{list.map(render)}</ul>
+                    </section>
+                );
+            })}
+        </div>
+    );
+}
+
+function TodoBox({ todo, flash, linked, onOpenCalendar, onDone }: { todo: Todo; flash: boolean; linked: boolean; onOpenCalendar: () => void; onDone: (todo: Todo) => void }) {
     // Edited here, saved when the field is left (so another computer's change doesn't fight the typing).
     const [title, setTitle] = useState(todo.title);
     const [notes, setNotes] = useState(todo.notes ?? "");
@@ -207,7 +339,7 @@ function TodoBox({ todo, flash, linked, onOpenCalendar }: { todo: Todo; flash: b
     return (
         <li className="workBox" data-id={todo.id} data-status={todo.status} data-urgent={todo.urgent || undefined} data-big={todo.big || undefined} data-flash={flash || undefined}>
             <div className="workBoxTop">
-                <span className="workStatus">{TEXT.status[todo.status]}</span>
+                <span className="workStatus" title={todo.status === "done" ? doneLabel(todo) : undefined}>{TEXT.status[todo.status]}</span>
                 {todo.urgent && <span className="workTag workTagUrgent"><Flame size={12} aria-hidden="true" /> {TEXT.urgent}</span>}
                 {todo.big && <span className="workTag workTagBig"><Mountain size={12} aria-hidden="true" /> {TEXT.big}</span>}
                 {todo.due && (
@@ -243,10 +375,11 @@ function TodoBox({ todo, flash, linked, onOpenCalendar }: { todo: Todo; flash: b
                 onChange={(event) => setNotes(event.target.value)}
                 onBlur={(event) => commitNotes(event.currentTarget.value)}
             />
+            {todo.status === "done" && <p className="workDoneAt"><Check size={13} aria-hidden="true" /> {doneLabel(todo)}</p>}
             <div className="workBoxActions">
                 {todo.status === "open" ? (
                     <>
-                        <button type="button" className="workDone" onClick={() => toggle("done")}><Check size={15} aria-hidden="true" /> {TEXT.done}</button>
+                        <button type="button" className="workDone" onClick={() => onDone(todo)}><Check size={15} aria-hidden="true" /> {TEXT.done}</button>
                         <button type="button" className="workDecline" onClick={() => toggle("declined")}><Ban size={14} aria-hidden="true" /> {TEXT.declined}</button>
                     </>
                 ) : (

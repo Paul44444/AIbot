@@ -90,6 +90,7 @@ function todoEntry(raw: unknown): TodoEntry | null {
         ...(typeof entry.eventId === "string" && ID.test(entry.eventId) ? { eventId: entry.eventId } : {}),
         ...(entry.urgent ? { urgent: true } : {}),
         ...(entry.big ? { big: true } : {}),
+        ...(entry.status === "done" && number(entry.doneAt) ? { doneAt: number(entry.doneAt) } : {}),
         ...(LOCAL_TIME.test(String(entry.due)) ? { due: entry.due, allDay: Boolean(entry.allDay) } : {}),
     };
 }

@@ -2668,6 +2668,71 @@ button.workDue:hover { background: rgba(255, 255, 255, 0.1); }
 .workPanel .calViews button[data-filter="urgent"][aria-selected="true"] { background: #e5484d; color: white; }
 .workPanel .calViews button[data-filter="big"][aria-selected="true"] { background: #6e56cf; color: white; }
 
+.workDoneAt { display: flex; align-items: center; gap: 5px; margin: 0; font-size: 12px; color: #7fe0a8; }
+.workChronicle { display: flex; flex-direction: column; gap: 22px; }
+.workStats {
+    display: flex;
+    gap: 18px;
+    align-items: stretch;
+    padding: 14px;
+    border: 1px solid rgba(62, 194, 122, 0.35);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(62, 194, 122, 0.14), rgba(62, 194, 122, 0.04));
+}
+.workStatTiles { display: grid; grid-template-columns: repeat(2, minmax(90px, 1fr)); gap: 8px; flex: 0 0 auto; }
+.workStatTiles div { display: flex; flex-direction: column; justify-content: center; padding: 8px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.2); }
+.workStatTiles strong { font-size: 26px; line-height: 1.1; color: #7fe0a8; }
+.workStatTiles span { font-size: 11px; color: var(--cal-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.workBars { flex: 1; display: flex; align-items: flex-end; gap: 3px; min-height: 110px; }
+.workBar {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0;
+    border: none;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    cursor: pointer;
+}
+.workBar:disabled { cursor: default; }
+.workBar i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: #3ec27a; transition: height 300ms ease, filter 150ms ease; }
+.workBar:not(:disabled):hover i { filter: brightness(1.25); }
+.workBar[data-best] i { background: linear-gradient(#ffd54a, #3ec27a); }
+.workBar[data-today] { border-bottom-color: #ffd54a; }
+.workBar small { height: 15px; text-align: center; font-size: 10px; color: rgba(255, 255, 255, 0.75); }
+.workDay h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 15px; font-weight: 650; }
+.workDayCount { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; color: #0f1a12; background: #3ec27a; font-size: 12px; font-weight: 700; }
+.workDayPraise { color: #ffd54a; font-size: 13px; font-weight: 700; }
+.workDay[data-size="good"] .workDayCount { box-shadow: 0 0 0 3px rgba(62, 194, 122, 0.25); }
+.workDay[data-size="big"] .workDayCount { background: linear-gradient(90deg, #ffd54a, #3ec27a); box-shadow: 0 0 14px rgba(255, 213, 74, 0.45); }
+.workToast {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    color: #0f1a12;
+    background: #3ec27a;
+    font-weight: 700;
+    box-shadow: 0 10px 30px rgba(62, 194, 122, 0.4);
+    transform: translateX(-50%);
+    animation: workToast 2.6s ease forwards;
+    pointer-events: none;
+}
+@keyframes workToast {
+    0% { opacity: 0; transform: translate(-50%, 16px) scale(0.9); }
+    10% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+    16% { transform: translate(-50%, 0) scale(1); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -6px); }
+}
+
 /* TODO entries in the calendar. */
 .calToWork {
     position: absolute;
@@ -3275,6 +3340,8 @@ button.workDue:hover { background: rgba(255, 255, 255, 0.1); }
     .workButton { top: 422px; right: 10px; width: 40px; height: 40px; }
     .workSwitch span, .workNew .calPrimary span { display: none; }
     .workBody { padding: 10px; }
+    .workStats { flex-direction: column; }
+    .workStatTiles { grid-template-columns: repeat(4, 1fr); }
     .patientCard { top: 10px; left: 10px; right: 58px; width: auto; max-height: 45vh; padding: 10px 12px; }
     .patientCardHint, .patientCardOthers, .patientCardEval { display: none; }
     /* Above the character bar, which is raised on phones. */
