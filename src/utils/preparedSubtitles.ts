@@ -326,3 +326,23 @@ export function linesAt(lines: PreparedLine[], seconds: number) {
     const until = next && next.start - line.end < 2 ? next.start : line.end + 1;
     return { current: seconds < until ? line : null, index };
 }
+
+/** How much of a video has its subtitles prepared (0–1), in whichever target language most. */
+export function preparedShare(id: string) {
+    let best = 0;
+    try {
+        for (const name of Object.keys(localStorage)) {
+            if (!name.startsWith(`${PREFIX}${id}:`)) continue;
+            const stored = JSON.parse(localStorage.getItem(name) ?? "null") as Stored | null;
+            if (stored?.duration) best = Math.max(best, Math.min(1, coveredSeconds(coveredRanges(stored)) / stored.duration));
+        }
+    } catch { /* none then */ }
+    return best;
+}
+
+/** Removes a video's prepared subtitles (when it is deleted from the history). */
+export function forgetPrepared(id: string) {
+    try {
+        for (const name of Object.keys(localStorage)) if (name.startsWith(`${PREFIX}${id}:`)) localStorage.removeItem(name);
+    } catch { /* nothing kept */ }
+}

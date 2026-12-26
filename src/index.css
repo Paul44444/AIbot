@@ -3351,3 +3351,43 @@ button:focus-visible {
     .homeLinkText { display: none; }
     .ytPanel, .pokemonPanel { bottom: 88px; }
 }
+
+/* Vocabulary of a video: words clicked in its subtitles, each jumping to where it first comes up. */
+.watchToggles { display: flex; flex-wrap: wrap; gap: 6px; align-self: flex-start; }
+.watchToggles .watchAllToggle { display: inline-flex; align-items: center; gap: 4px; }
+.watchWord.isSaved { text-decoration: underline dotted rgba(255, 216, 138, 0.8); text-underline-offset: 4px; }
+.watchWordSave { display: block; margin-top: 2px; color: rgba(255, 255, 255, 0.55); font-size: 11px; font-style: normal; }
+.watchVocabEmpty { margin: 4px 0 0; color: rgba(255, 255, 255, 0.55); font-size: 12px; }
+.watchVocab { align-self: stretch; max-height: 260px; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.watchVocab li { display: flex; align-items: stretch; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.watchVocabJump {
+    display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; padding: 6px 4px; border: 0;
+    color: rgba(255, 255, 255, 0.85); background: none; text-align: left; cursor: pointer; font-size: 13px;
+}
+.watchVocabJump:hover { background: rgba(255, 255, 255, 0.07); }
+.watchVocabJump strong { flex: none; color: #ffd88a; font-size: 16px; }
+.watchVocabSay { flex: none; color: rgba(255, 255, 255, 0.7); }
+.watchVocabMeaning { min-width: 0; overflow: hidden; color: rgba(255, 255, 255, 0.6); text-overflow: ellipsis; white-space: nowrap; }
+.watchVocabDelete, .ytHistoryDelete {
+    flex: none; padding: 0 10px; border: 0; color: rgba(255, 255, 255, 0.45); background: none; cursor: pointer;
+}
+.watchVocabDelete:hover, .ytHistoryDelete:hover { color: #ff8a8e; background: rgba(229, 72, 77, 0.12); }
+
+/* History of watched videos: those with most subtitles ready stand out in green. */
+.ytTabs button { display: inline-flex; align-items: center; gap: 5px; }
+.ytHistory { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ytHistory li {
+    display: flex; align-items: stretch; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+}
+.ytHistory li.isPrepared { border-color: rgba(63, 191, 111, 0.55); background: rgba(63, 191, 111, 0.08); }
+.ytHistoryOpen {
+    display: flex; flex: 1; gap: 12px; min-width: 0; padding: 8px; border: 0; color: white; background: none;
+    font: inherit; text-align: left; cursor: pointer;
+}
+.ytHistoryOpen:hover strong { color: #ffb3b5; }
+.ytHistoryOpen .ytThumb { flex: 0 0 160px; }
+.ytHistoryState { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.ytHistoryBar { position: relative; flex: 0 0 90px; height: 5px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
+.ytHistoryBar span { position: absolute; inset: 0 auto 0 0; background: #3fbf6f; }
+.ytHistory li:not(.isPrepared) .ytHistoryBar span { background: #8a8f98; }

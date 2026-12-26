@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { BookmarkPlus, Eye, EyeOff, Trash2 } from "lucide-react";
+import { addVocab, onLibraryChange, removeVocab, vocabulary, type VocabWord } from "../utils/videoLibrary";
 import type { CharacterId } from "../data/characters";
 import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { useSimplified } from "../utils/simplified";
@@ -53,7 +54,16 @@ function loadSettings(): Settings {
     }
 }
 
-function Words({ text, language, target, onHover }: { text: string; language: string; target: string; onHover: (on: boolean) => void }) {
+function Words({ text, language, target, onHover, saved, onPick }: {
+    text: string;
+    language: string;
+    target: string;
+    onHover: (on: boolean) => void;
+    /** Words already in the video's vocabulary list. */
+    saved: Set<string>;
+    /** A word clicked: into the vocabulary list. */
+    onPick: (word: string, info: WordInfo | undefined) => void;
+}) {
     const [word, setWord] = useState<{ text: string; info?: WordInfo } | null>(null);
     const segmenter = useRef(new Intl.Segmenter(language || undefined, { granularity: "word" }));
     // The browser's split first; for Chinese, mended by the dictionary once its sections are there; for Chinese and
@@ -87,15 +97,21 @@ function Words({ text, language, target, onHover }: { text: string; language: st
                 ? { text: segment, info: { word: segment, pronunciation: "", translation: "no translation found, hover again to retry" } }
                 : current));
     };
+    const pick = (part: LineWord) => {
+        show(part);
+        if (part.info) return onPick(part.segment, part.info);
+        lookupWordInfo(part.segment, text).then((info) => onPick(part.segment, info)).catch(() => onPick(part.segment, undefined));
+    };
     return (
         <span className="watchWords" onMouseLeave={() => { setWord(null); onHover(false); }}>
             {parts.map((part, index) => part.isWordLike
-                ? <span key={index} className="watchWord" onMouseEnter={() => show(part)} onClick={() => show(part)}>{part.segment}</span>
+                ? <span key={index} className={`watchWord${saved.has(part.segment) ? " isSaved" : ""}`} onMouseEnter={() => show(part)} onClick={() => pick(part)}>{part.segment}</span>
                 : <span key={index}>{part.segment}</span>)}
             {word && (
                 <span className="watchWordInfo" role="status">
                     <strong>{word.text}</strong>
                     {word.info ? <> {word.info.pronunciation} · {word.info.translation}</> : " …"}
+                    <em className="watchWordSave">{saved.has(word.text) ? "✓ in your vocabulary" : "click to add to vocabulary"}</em>
                 </span>
             )}
         </span>
@@ -184,6 +200,7 @@ export default function WatchAlong({
     onMoment,
     onSession,
     recentTalk,
+    openVocab = false,
 }: {
     /** The YouTube video (its subtitles can be prepared ahead) and its length in seconds. */
     videoId: string;
@@ -207,6 +224,8 @@ export default function WatchAlong({
     /** What the friends said lately. */
     recentTalk: () => string[];
     onSession: (session: { viaMicrophone: boolean; still: () => string | null } | null) => void;
+    /** Open the vocabulary list from the start (the video was opened from the history, to practise). */
+    openVocab?: boolean;
 }) {
     const [settings, setSettings] = useState(loadSettings);
     const [session, setSession] = useState<Session | null>(null);
@@ -375,6 +394,28 @@ export default function WatchAlong({
 
     // All lines, to scroll back through and jump to.
     const [showAll, setShowAll] = useState(false);
+    // The words picked from this video's subtitles, with where they first come up.
+    const [vocab, setVocab] = useState<VocabWord[]>(() => vocabulary(videoId));
+    const [showVocab, setShowVocab] = useState(openVocab);
+    useEffect(() => {
+        setVocab(vocabulary(videoId));
+        return onLibraryChange(() => setVocab(vocabulary(videoId)));
+    }, [videoId]);
+    useEffect(() => { setShowVocab(openVocab); }, [videoId, openVocab]);
+    const saved = new Set(vocab.map((entry) => entry.word));
+    const pick = (lineAt: number, lineText: string) => (word: string, info: WordInfo | undefined) => {
+        // Where it first comes up in the subtitles (else where it was clicked).
+        const first = allLines.find((line) => simplified(line.text).includes(word));
+        const earlier = first && first.start < lineAt;
+        addVocab(videoId, {
+            word,
+            pronunciation: info?.pronunciation ?? "",
+            translation: info?.translation ?? "",
+            at: earlier ? first.start : lineAt,
+            line: earlier ? simplified(first.text) : lineText,
+            addedAt: Date.now(),
+        });
+    };
     const allLines = prepared.length ? prepared : heardLines;
     const currentIndex = linesAt(allLines, now).index;
     // The words of the next two prepared lines asked for ahead, so hovering works the moment they are shown.
@@ -516,7 +557,7 @@ export default function WatchAlong({
                     </>
                 )}
             </div>
-            {(session || prepared.length > 0 || preparing?.running) && subtitleHost && createPortal(
+            {(session || prepared.length > 0 || preparing?.running || vocab.length > 0) && subtitleHost && createPortal(
                 <div className="watchSubtitles" aria-live="polite">
                     {duration > 0 && (prepared.length > 0 || preparing?.running) && (
                         <PrepareTimeline
@@ -534,17 +575,47 @@ export default function WatchAlong({
                         <div key={line.id} className={`watchLine${index < shown.length - 1 ? " isOlder" : ""}${line.final ? "" : " isPartial"}`}>
                             {settings.original && (
                                 <p className="watchOriginal">
-                                    {line.final ? <Words text={simplified(line.original ?? line.text)} language={settings.language} target={settings.target} onHover={hold} /> : simplified(line.text)}
+                                    {line.final ? <Words text={simplified(line.original ?? line.text)} language={settings.language} target={settings.target} onHover={hold}
+                                        saved={saved} onPick={pick(line.at, simplified(line.original ?? line.text))} /> : simplified(line.text)}
                                 </p>
                             )}
                             {settings.romanization && line.romanization && <p className="watchRomanization">{line.romanization}</p>}
                             {settings.translation && line.translation && <p className="watchTranslation">{line.translation}</p>}
                         </div>
                     ))}
-                    {allLines.length > 0 && (
-                        <button type="button" className="watchAllToggle" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
-                            {showAll ? "Hide all lines" : `All lines (${allLines.length})`}
+                    <div className="watchToggles">
+                        {allLines.length > 0 && (
+                            <button type="button" className="watchAllToggle" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
+                                {showAll ? "Hide all lines" : `All lines (${allLines.length})`}
+                            </button>
+                        )}
+                        <button type="button" className="watchAllToggle" onClick={() => setShowVocab((value) => !value)} aria-expanded={showVocab}
+                            title="Words you clicked in the subtitles of this video">
+                            <BookmarkPlus size={13} aria-hidden="true" /> {showVocab ? "Hide vocabulary" : `Vocabulary (${vocab.length})`}
                         </button>
+                    </div>
+                    {showVocab && (
+                        vocab.length === 0
+                            ? <p className="watchVocabEmpty">Click a word in the subtitles to add it here.</p>
+                            : (
+                                <ol className="watchVocab">
+                                    {vocab.map((entry) => (
+                                        <li key={entry.word}>
+                                            <button type="button" className="watchVocabJump" onClick={() => onSeek(Math.max(0, entry.at - 0.3))}
+                                                title={`Jump to where it first comes up: ${entry.line}`}>
+                                                <span className="watchAllTime">{formatClock(entry.at)}</span>
+                                                <strong>{entry.word}</strong>
+                                                {entry.pronunciation && <span className="watchVocabSay">{entry.pronunciation}</span>}
+                                                <span className="watchVocabMeaning">{entry.translation}</span>
+                                            </button>
+                                            <button type="button" className="watchVocabDelete" onClick={() => removeVocab(videoId, entry.word)}
+                                                title="Remove from the list" aria-label={`Remove ${entry.word} from the list`}>
+                                                <Trash2 size={14} />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )
                     )}
                     {showAll && (
                         <ol

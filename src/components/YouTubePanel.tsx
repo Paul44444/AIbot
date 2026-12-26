@@ -1,5 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { ArrowLeft, ChevronDown, ChevronUp, MicOff, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, History, MicOff, Search, Sparkles, Trash2, X } from "lucide-react";
+import { forgetVideo, onLibraryChange, rememberVideo, videoHistory, vocabulary, type HistoryEntry } from "../utils/videoLibrary";
+import { preparedShare } from "../utils/preparedSubtitles";
 import { formatTime, videoIdFromUrl, type VideoDetails, type VideoPlayback, type VideoSummary } from "../types/youtube";
 import { CHARACTERS, CHARACTER_BY_ID, type CharacterId } from "../data/characters";
 import WatchAlong from "./WatchAlong";
@@ -7,7 +9,7 @@ import type { CommentSize } from "../utils/watchAlong";
 
 /** Opening the viewer from a character's PC: their feed, maybe a video right away. */
 export type YouTubeRequest = { feed: CharacterId; videoId?: string; nonce: number };
-type Tab = "trending" | CharacterId;
+type Tab = "trending" | "history" | CharacterId;
 
 // An in-app YouTube browser: search and trending via /api/youtube, playback with
 // the official IFrame player (youtube.com itself refuses to be embedded).
@@ -88,6 +90,57 @@ function VideoCard({ video, compact = false, onOpen }: { video: VideoSummary; co
     );
 }
 
+/** Most of its subtitles ready: marked in the history (ready to practise without waiting). */
+const MOSTLY_PREPARED = 0.5;
+
+/** The videos watched lately, to watch again for practice; each opens with its vocabulary list. */
+function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
+    const [entries, setEntries] = useState<HistoryEntry[]>(videoHistory);
+    useEffect(() => onLibraryChange(() => setEntries(videoHistory())), []);
+    if (!entries.length) return <p className="ytLoading">Videos you watch appear here, to watch again with their subtitles and your vocabulary.</p>;
+    return (
+        <ol className="ytHistory">
+            {entries.map((entry) => {
+                const share = preparedShare(entry.id);
+                const words = vocabulary(entry.id).length;
+                return (
+                    <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : undefined}>
+                        <button type="button" className="ytHistoryOpen" onClick={() => onOpen(entry.id)}>
+                            <span className="ytThumb">
+                                <img src={entry.thumbnail} alt="" loading="lazy" />
+                                {entry.duration > 0 && <span className="ytDuration">{formatTime(entry.duration)}</span>}
+                            </span>
+                            <span className="ytCardText">
+                                <strong>{entry.title}</strong>
+                                <small>{entry.channelTitle} · {new Date(entry.watchedAt).toLocaleDateString()}</small>
+                                <small className="ytHistoryState">
+                                    <span className="ytHistoryBar" title={`Subtitles prepared for ${Math.round(share * 100)}% of the video`}>
+                                        <span style={{ width: `${Math.round(share * 100)}%` }} />
+                                    </span>
+                                    {share > 0 ? `Subtitles ${Math.round(share * 100)}%` : "No subtitles yet"}
+                                    {words > 0 && ` · ${words} word${words > 1 ? "s" : ""}`}
+                                </small>
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            className="ytHistoryDelete"
+                            title="Delete from the history (with its vocabulary and subtitles)"
+                            aria-label={`Delete ${entry.title} from the history`}
+                            onClick={() => {
+                                if (words > 0 && !window.confirm(`Delete “${entry.title}” with its ${words} vocabulary word${words > 1 ? "s" : ""}?`)) return;
+                                forgetVideo(entry.id);
+                            }}
+                        >
+                            <Trash2 size={16} />
+                        </button>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
 function errorText(error: ApiError) {
     if (error === "missing_key") return "Search needs a YouTube API key (YOUTUBE_API_KEY in Vercel). Until then, paste a YouTube link into the search bar.";
     if (error === "quota") return "Today's YouTube search quota is used up. Pasting a link still works.";
@@ -141,6 +194,8 @@ export default function YouTubePanel({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<ApiError | null>(null);
     const [video, setVideo] = useState<VideoDetails | null>(null);
+    // Opened from the history: with its vocabulary list open.
+    const [practising, setPractising] = useState(false);
     const [related, setRelated] = useState<VideoSummary[]>([]);
     const [showDescription, setShowDescription] = useState(false);
     const [position, setPosition] = useState(0);
@@ -173,7 +228,7 @@ export default function YouTubePanel({
     };
 
     useEffect(() => {
-        if (!tab) return;
+        if (!tab || tab === "history") return;
         void run(async () => {
             if (tab === "trending") {
                 const data = await api<{ videos: VideoSummary[] }>({ action: "trending", region });
@@ -185,9 +240,11 @@ export default function YouTubePanel({
         });
     }, [tab]);
 
-    const openVideo = (id: string) => void run(async () => {
+    const openVideo = (id: string, practise = false) => void run(async () => {
         const details = await api<VideoDetails>({ action: "video", id });
         setVideo(details);
+        setPractising(practise);
+        rememberVideo(details);
         setShowDescription(false);
         setRelated([]);
         onVideoChange(details);
@@ -381,6 +438,7 @@ export default function YouTubePanel({
                             onSeen={onSeen}
                             onMoment={onMoment}
                             recentTalk={recentTalk}
+                            openVocab={practising}
                             onSession={(session) => {
                                 still.current = session?.still ?? null;
                                 callbacks.current.onWatchingChange(session ? session.viaMicrophone ? "microphone" : "tab" : null);
@@ -438,24 +496,34 @@ export default function YouTubePanel({
                 ) : (
                     <div className="ytResults">
                         <div className="ytTabs" role="tablist" aria-label="Feeds">
-                            {(["trending", ...CHARACTERS.map((character) => character.id)] as Tab[]).map((item) => (
+                            {(["trending", "history", ...CHARACTERS.map((character) => character.id)] as Tab[]).map((item) => (
                                 <button
                                     type="button"
                                     role="tab"
                                     key={item}
                                     aria-selected={tab === item}
-                                    style={item === "trending" ? undefined : { "--member-color": CHARACTER_BY_ID[item].color } as React.CSSProperties}
+                                    style={item === "trending" || item === "history" ? undefined : { "--member-color": CHARACTER_BY_ID[item].color } as React.CSSProperties}
                                     onClick={() => setTab(item)}
+                                    title={item === "history" ? "Videos watched lately, to watch again with their vocabulary" : undefined}
                                 >
-                                    {item === "trending" ? "Trending" : `${CHARACTER_BY_ID[item].name}'s picks`}
+                                    {item === "trending" ? "Trending" : item === "history" ? <><History size={13} aria-hidden="true" /> History</> : `${CHARACTER_BY_ID[item].name}'s picks`}
                                 </button>
                             ))}
                         </div>
-                        {results && <h2>{results.title}</h2>}
-                        <div className="ytGrid">
-                            {results?.videos.map((item) => <VideoCard key={item.id} video={item} onOpen={(v) => openVideo(v.id)} />)}
-                        </div>
-                        {results?.nextPageToken && results.q && (
+                        {tab === "history" ? (
+                            <>
+                                <h2>Watched lately</h2>
+                                <VideoHistory onOpen={(id) => openVideo(id, true)} />
+                            </>
+                        ) : (
+                            <>
+                                {results && <h2>{results.title}</h2>}
+                                <div className="ytGrid">
+                                    {results?.videos.map((item) => <VideoCard key={item.id} video={item} onOpen={(v) => openVideo(v.id)} />)}
+                                </div>
+                            </>
+                        )}
+                        {tab !== "history" && results?.nextPageToken && results.q && (
                             <button type="button" className="ytMore" onClick={() => search(results.q!, results.nextPageToken!)} disabled={loading}>
                                 More results
                             </button>
