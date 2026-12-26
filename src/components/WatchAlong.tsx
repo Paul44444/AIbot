@@ -590,33 +590,10 @@ export default function WatchAlong({
                             </button>
                         )}
                         <button type="button" className="watchAllToggle" onClick={() => setShowVocab((value) => !value)} aria-expanded={showVocab}
-                            title="Words you clicked in the subtitles of this video">
+                            title="Words you clicked in the subtitles of this video, at the side (in place of the transcript)">
                             <BookmarkPlus size={13} aria-hidden="true" /> {showVocab ? "Hide vocabulary" : `Vocabulary (${vocab.length})`}
                         </button>
                     </div>
-                    {showVocab && (
-                        vocab.length === 0
-                            ? <p className="watchVocabEmpty">Click a word in the subtitles to add it here.</p>
-                            : (
-                                <ol className="watchVocab">
-                                    {vocab.map((entry) => (
-                                        <li key={entry.word}>
-                                            <button type="button" className="watchVocabJump" onClick={() => onSeek(Math.max(0, entry.at - 0.3))}
-                                                title={`Jump to where it first comes up: ${entry.line}`}>
-                                                <span className="watchAllTime">{formatClock(entry.at)}</span>
-                                                <strong>{entry.word}</strong>
-                                                {entry.pronunciation && <span className="watchVocabSay">{entry.pronunciation}</span>}
-                                                <span className="watchVocabMeaning">{entry.translation}</span>
-                                            </button>
-                                            <button type="button" className="watchVocabDelete" onClick={() => removeVocab(videoId, entry.word)}
-                                                title="Remove from the list" aria-label={`Remove ${entry.word} from the list`}>
-                                                <Trash2 size={14} />
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ol>
-                            )
-                    )}
                     {showAll && (
                         <ol
                             className="watchAllLines"
@@ -641,7 +618,99 @@ export default function WatchAlong({
                 </div>,
                 subtitleHost,
             )}
+            <VocabPanel
+                open={showVocab}
+                onOpen={setShowVocab}
+                vocab={vocab}
+                videoTitle={videoTitle}
+                onSeek={onSeek}
+                onRemove={(word) => removeVocab(videoId, word)}
+            />
         </div>
+    );
+}
+
+/** Where the transcript panel is, followed as it moves or changes size (null when there is none). */
+function useTranscriptRect() {
+    const [rect, setRect] = useState<DOMRect | null>(null);
+    useEffect(() => {
+        let observed: Element | null = null;
+        const observer = new ResizeObserver(() => measure());
+        const measure = () => {
+            const panel = document.querySelector(".uiAnswer");
+            if (panel !== observed) {
+                if (observed) observer.unobserve(observed);
+                if (panel) observer.observe(panel);
+                observed = panel;
+            }
+            const box = panel?.getBoundingClientRect();
+            setRect((before) => !box || box.width < 100 ? null
+                : before && before.left === box.left && before.top === box.top && before.width === box.width && before.height === box.height ? before : box);
+        };
+        measure();
+        // Its size animates and its place depends on the layout: looked at again now and then.
+        const timer = window.setInterval(measure, 500);
+        window.addEventListener("resize", measure);
+        return () => { window.clearInterval(timer); window.removeEventListener("resize", measure); observer.disconnect(); };
+    }, []);
+    return rect;
+}
+
+/**
+ * The vocabulary of the video at the side, over the transcript panel; a switch just above that panel goes between
+ * the two. Where there is no transcript panel, the list is under the video's subtitles instead.
+ */
+function VocabPanel({ open, onOpen, vocab, videoTitle, onSeek, onRemove }: {
+    open: boolean;
+    onOpen: (open: boolean) => void;
+    vocab: VocabWord[];
+    videoTitle: string;
+    onSeek: (seconds: number) => void;
+    onRemove: (word: string) => void;
+}) {
+    const rect = useTranscriptRect();
+    const list = vocab.length === 0
+        ? <p className="watchVocabEmpty">Click a word in the subtitles to add it here. Click a word here to jump to where it first comes up.</p>
+        : (
+            <ol className="watchVocab">
+                {vocab.map((entry) => (
+                    <li key={entry.word}>
+                        <button type="button" className="watchVocabJump" onClick={() => onSeek(Math.max(0, entry.at - 0.3))}
+                            title={`Jump to where it first comes up: ${entry.line}`}>
+                            <span className="watchAllTime">{formatClock(entry.at)}</span>
+                            <span className="watchVocabText">
+                                <span><strong>{entry.word}</strong>{entry.pronunciation && <span className="watchVocabSay">{entry.pronunciation}</span>}</span>
+                                <span className="watchVocabMeaning">{entry.translation}</span>
+                            </span>
+                        </button>
+                        <button type="button" className="watchVocabDelete" onClick={() => onRemove(entry.word)}
+                            title="Remove from the list" aria-label={`Remove ${entry.word} from the list`}>
+                            <Trash2 size={15} />
+                        </button>
+                    </li>
+                ))}
+            </ol>
+        );
+    if (!rect) return open ? <div className="watchVocabInline">{list}</div> : null;
+    // Above the panel when there is room, else inside its top edge.
+    const switchTop = rect.top >= 40 ? rect.top - 32 : rect.top + 8;
+    return createPortal(
+        <>
+            <div className="vocabSwitch" role="tablist" aria-label="Side panel" style={{ left: rect.left + 12, top: switchTop }}>
+                <button type="button" role="tab" aria-selected={!open} onClick={() => onOpen(false)}>Transcript</button>
+                <button type="button" role="tab" aria-selected={open} onClick={() => onOpen(true)}>
+                    <BookmarkPlus size={13} aria-hidden="true" /> Vocabulary ({vocab.length})
+                </button>
+            </div>
+            {open && (
+                <section className="vocabPanel" aria-label="Vocabulary of this video"
+                    style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height, maxHeight: `calc(100dvh - ${Math.round(rect.top) + 90}px)` }}>
+                    <h3>Vocabulary <small title={videoTitle}>{videoTitle}</small></h3>
+                    {list}
+                </section>
+            )}
+        </>,
+        document.body,
     );
 }
 

@@ -3391,3 +3391,30 @@ button:focus-visible {
 .ytHistoryBar { position: relative; flex: 0 0 90px; height: 5px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
 .ytHistoryBar span { position: absolute; inset: 0 auto 0 0; background: #3fbf6f; }
 .ytHistory li:not(.isPrepared) .ytHistoryBar span { background: #8a8f98; }
+
+/* The vocabulary at the side, over the transcript panel, with a switch just above it. */
+.vocabSwitch {
+    position: fixed; z-index: 12; display: flex; gap: 2px; padding: 2px; border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px; background: rgba(30, 33, 45, 0.85); backdrop-filter: blur(8px);
+}
+.vocabSwitch button {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 11px; border: 0; border-radius: 999px;
+    color: rgba(255, 255, 255, 0.75); background: none; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.vocabSwitch button:hover { color: white; background: rgba(255, 255, 255, 0.1); }
+.vocabSwitch button[aria-selected="true"] { color: #0f0f0f; background: #ffd88a; }
+.vocabPanel {
+    position: fixed; z-index: 11; display: flex; flex-direction: column; min-height: 320px; padding: 14px 16px;
+    box-sizing: border-box; border-radius: 12px; color: white; background: rgba(32, 34, 45, 0.96); backdrop-filter: blur(8px);
+}
+.vocabPanel h3 { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; font-size: 17px; }
+.vocabPanel h3 small { overflow: hidden; color: rgba(255, 255, 255, 0.55); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.vocabPanel .watchVocab { flex: 1; max-height: none; }
+.vocabPanel .watchVocabEmpty { font-size: 14px; line-height: 1.5; }
+.watchVocabText { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.watchVocabText > span:first-child { display: flex; align-items: baseline; gap: 8px; }
+.vocabPanel .watchVocabJump { align-items: flex-start; padding: 8px 4px; }
+.vocabPanel .watchVocabJump strong { font-size: 20px; }
+.vocabPanel .watchVocabMeaning { white-space: normal; }
+.vocabPanel .watchAllTime { padding-top: 4px; }
+.watchVocabInline { align-self: stretch; }
