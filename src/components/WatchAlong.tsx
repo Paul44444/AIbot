@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
 import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
+import { useSimplified } from "../utils/simplified";
 import { loadDictionaryFor, lookupWordInfo, refineChineseSegments, type WordInfo } from "../utils/wordLookup";
 import {
     cancelPreparing,
@@ -138,6 +139,9 @@ function PrepareTimeline({ duration, now, ranges, progress, onSeek }: {
 }
 
 /** A line of the subtitles shown under the video: said live, or prepared ahead (then with its end). */
+/** A few of the lines in the list of all lines, to see whether they are Chinese. */
+const allLinesTexts = (prepared: { text: string }[], heard: { text: string }[]) => (prepared.length ? prepared : heard).slice(0, 5).map((line) => line.text);
+
 type ShownLine = SubtitleLine & { end?: number };
 
 const fromPrepared = (line: PreparedLine): ShownLine => ({
@@ -353,6 +357,7 @@ export default function WatchAlong({
     // While the mouse is on a word, the lines stay put (new ones would move the word away).
     const [held, setHeld] = useState<ShownLine[] | null>(null);
     const shown = held ?? latest;
+    const simplified = useSimplified([...shown.map((line) => line.original ?? line.text), ...allLinesTexts(prepared, heardLines)], settings.language);
     const hold = (on: boolean) => setHeld(on ? (current) => current ?? latest : null);
 
     // All lines, to scroll back through and jump to.
@@ -508,7 +513,7 @@ export default function WatchAlong({
                         <div key={line.id} className={`watchLine${index < shown.length - 1 ? " isOlder" : ""}${line.final ? "" : " isPartial"}`}>
                             {settings.original && (
                                 <p className="watchOriginal">
-                                    {line.final ? <Words text={line.original ?? line.text} language={settings.language} onHover={hold} /> : line.text}
+                                    {line.final ? <Words text={simplified(line.original ?? line.text)} language={settings.language} onHover={hold} /> : simplified(line.text)}
                                 </p>
                             )}
                             {settings.romanization && line.romanization && <p className="watchRomanization">{line.romanization}</p>}
@@ -532,7 +537,7 @@ export default function WatchAlong({
                                     <button type="button" onClick={() => onSeek(Math.max(0, line.start - 0.3))} title="Jump here in the video">
                                         <span className="watchAllTime">{formatClock(line.start)}</span>
                                         <span className="watchAllText">
-                                            {settings.original && <span>{line.text}</span>}
+                                            {settings.original && <span>{simplified(line.text)}</span>}
                                             {settings.romanization && line.romanization && <small>{line.romanization}</small>}
                                             {settings.translation && line.translation && <small>{line.translation}</small>}
                                         </span>
