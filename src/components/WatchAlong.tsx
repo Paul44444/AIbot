@@ -42,6 +42,8 @@ type Settings = {
     auto: boolean;
 };
 const SETTINGS_KEY = "watchAlong";
+/** Which is in front at the side while watching: "vocabulary" (the default) or "transcript". */
+const SIDE_KEY = "watchSidePanel";
 /** Prepared by themselves while watching along: this far ahead, again when less than AUTO_LOW is left (seconds). */
 const AUTO_AHEAD = 600;
 const AUTO_LOW = 240;
@@ -201,7 +203,6 @@ export default function WatchAlong({
     onMoment,
     onSession,
     recentTalk,
-    openVocab = false,
 }: {
     /** The YouTube video (its subtitles can be prepared ahead) and its length in seconds. */
     videoId: string;
@@ -225,8 +226,6 @@ export default function WatchAlong({
     /** What the friends said lately. */
     recentTalk: () => string[];
     onSession: (session: { viaMicrophone: boolean; still: () => string | null } | null) => void;
-    /** Open the vocabulary list from the start (the video was opened from the history, to practise). */
-    openVocab?: boolean;
 }) {
     const [settings, setSettings] = useState(loadSettings);
     const [session, setSession] = useState<Session | null>(null);
@@ -399,12 +398,19 @@ export default function WatchAlong({
     const [showAll, setShowAll] = useState(false);
     // The words picked from this video's subtitles, with where they first come up.
     const [vocab, setVocab] = useState<VocabWord[]>(() => vocabulary(videoId));
-    const [showVocab, setShowVocab] = useState(openVocab);
+    // At the side: the vocabulary or the transcript, whichever was in front last time (until switched by hand).
+    const [showVocab, setShowVocabState] = useState(() => {
+        try { return localStorage.getItem(SIDE_KEY) !== "transcript"; } catch { return true; }
+    });
+    const setShowVocab = (value: boolean | ((before: boolean) => boolean)) => setShowVocabState((before) => {
+        const next = typeof value === "function" ? value(before) : value;
+        try { localStorage.setItem(SIDE_KEY, next ? "vocabulary" : "transcript"); } catch { /* only for this visit */ }
+        return next;
+    });
     useEffect(() => {
         setVocab(vocabulary(videoId));
         return onLibraryChange(() => setVocab(vocabulary(videoId)));
     }, [videoId]);
-    useEffect(() => { setShowVocab(openVocab); }, [videoId, openVocab]);
     const saved = new Set(vocab.map((entry) => entry.word));
     const pick = (lineAt: number, lineText: string) => (word: string, info: WordInfo | undefined) => {
         // Where it first comes up in the subtitles (else where it was clicked).

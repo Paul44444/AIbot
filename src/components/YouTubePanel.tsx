@@ -103,23 +103,22 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
             {entries.map((entry) => {
                 const share = Math.max(preparedShare(entry.id), entry.prepared ?? 0);
                 const words = vocabulary(entry.id).length;
+                const percent = Math.round(share * 100);
                 return (
                     <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : undefined}>
-                        <button type="button" className="ytHistoryOpen" onClick={() => onOpen(entry.id)}>
+                        <button type="button" className="ytHistoryOpen" onClick={() => onOpen(entry.id)}
+                            title={`${entry.title} · ${entry.channelTitle}\nFirst watched ${new Date(entry.firstWatchedAt ?? entry.watchedAt).toLocaleDateString()}`}>
                             <span className="ytThumb">
                                 <img src={entry.thumbnail} alt="" loading="lazy" />
                                 {entry.duration > 0 && <span className="ytDuration">{formatTime(entry.duration)}</span>}
+                                {words > 0 && <span className="ytHistoryWords">{words} word{words > 1 ? "s" : ""}</span>}
+                                <span className="ytHistoryBar" title={`Subtitles prepared for ${percent}% of the video`}>
+                                    <span style={{ width: `${percent}%` }} />
+                                </span>
                             </span>
                             <span className="ytCardText">
                                 <strong>{entry.title}</strong>
-                                <small>{entry.channelTitle} · {new Date(entry.watchedAt).toLocaleDateString()}</small>
-                                <small className="ytHistoryState">
-                                    <span className="ytHistoryBar" title={`Subtitles prepared for ${Math.round(share * 100)}% of the video`}>
-                                        <span style={{ width: `${Math.round(share * 100)}%` }} />
-                                    </span>
-                                    {share > 0 ? `Subtitles ${Math.round(share * 100)}%` : "No subtitles yet"}
-                                    {words > 0 && ` · ${words} word${words > 1 ? "s" : ""}`}
-                                </small>
+                                <small>{percent > 0 ? `Subtitles ${percent}%` : "No subtitles yet"}</small>
                             </span>
                         </button>
                         <button
@@ -132,7 +131,7 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
                                 forgetVideo(entry.id);
                             }}
                         >
-                            <Trash2 size={16} />
+                            <Trash2 size={15} />
                         </button>
                     </li>
                 );
@@ -194,8 +193,6 @@ export default function YouTubePanel({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<ApiError | null>(null);
     const [video, setVideo] = useState<VideoDetails | null>(null);
-    // Opened from the history: with its vocabulary list open.
-    const [practising, setPractising] = useState(false);
     const [related, setRelated] = useState<VideoSummary[]>([]);
     const [showDescription, setShowDescription] = useState(false);
     const [position, setPosition] = useState(0);
@@ -240,10 +237,9 @@ export default function YouTubePanel({
         });
     }, [tab]);
 
-    const openVideo = (id: string, practise = false) => void run(async () => {
+    const openVideo = (id: string) => void run(async () => {
         const details = await api<VideoDetails>({ action: "video", id });
         setVideo(details);
-        setPractising(practise);
         rememberVideo(details);
         setShowDescription(false);
         setRelated([]);
@@ -438,7 +434,6 @@ export default function YouTubePanel({
                             onSeen={onSeen}
                             onMoment={onMoment}
                             recentTalk={recentTalk}
-                            openVocab={practising}
                             onSession={(session) => {
                                 still.current = session?.still ?? null;
                                 callbacks.current.onWatchingChange(session ? session.viaMicrophone ? "microphone" : "tab" : null);
@@ -513,7 +508,7 @@ export default function YouTubePanel({
                         {tab === "history" ? (
                             <>
                                 <h2>Watched lately</h2>
-                                <VideoHistory onOpen={(id) => openVideo(id, true)} />
+                                <VideoHistory onOpen={(id) => openVideo(id)} />
                             </>
                         ) : (
                             <>

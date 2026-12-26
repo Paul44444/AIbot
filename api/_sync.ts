@@ -55,6 +55,7 @@ function libraryEntry(raw: unknown): LibraryEntry | null {
                 id: video, title: text(data.title, 300), channelTitle: text(data.channelTitle, 200),
                 thumbnail: /^https:\/\/i\.ytimg\.com\//.test(String(data.thumbnail)) ? text(data.thumbnail, 300) : "",
                 duration: number(data.duration), watchedAt: number(data.watchedAt),
+                ...(data.firstWatchedAt ? { firstWatchedAt: number(data.firstWatchedAt) } : {}),
                 ...(data.prepared ? { prepared: Math.min(1, Math.max(0, number(data.prepared))) } : {}),
             },
         };

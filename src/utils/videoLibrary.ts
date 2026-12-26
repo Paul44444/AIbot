@@ -10,6 +10,8 @@ import { forgetPrepared } from "./preparedSubtitles";
 
 export type HistoryEntry = Pick<VideoSummary, "id" | "title" | "channelTitle" | "thumbnail" | "duration"> & {
     watchedAt: number;
+    /** When it was first watched: the history keeps this order, watching again does not move a video. */
+    firstWatchedAt?: number;
     /** How much of it had its subtitles prepared (0–1), as last seen on any computer. */
     prepared?: number;
 };
@@ -92,19 +94,20 @@ function change(updates: LibraryEntry[]) {
 export function videoHistory(): HistoryEntry[] {
     return [...load().values()]
         .flatMap((entry) => "kind" in entry && entry.kind === "video" ? [entry.data] : [])
-        .sort((a, b) => b.watchedAt - a.watchedAt);
+        .sort((a, b) => (b.firstWatchedAt ?? b.watchedAt) - (a.firstWatchedAt ?? a.watchedAt));
 }
 
 export function rememberVideo(video: VideoSummary) {
     const id = videoId(video.id);
     const before = load().get(id);
-    const prepared = before && "kind" in before && before.kind === "video" ? before.data.prepared : undefined;
+    const known = before && "kind" in before && before.kind === "video" ? before.data : undefined;
     const data: HistoryEntry = {
         id: video.id, title: video.title, channelTitle: video.channelTitle, thumbnail: video.thumbnail,
-        duration: video.duration, watchedAt: Date.now(), ...(prepared ? { prepared } : {}),
+        duration: video.duration, watchedAt: Date.now(), firstWatchedAt: known?.firstWatchedAt ?? known?.watchedAt ?? Date.now(),
+        ...(known?.prepared ? { prepared: known.prepared } : {}),
     };
-    // The oldest beyond the limit leave the history (their words stay).
-    const dropped = videoHistory().filter((entry) => entry.id !== video.id).slice(HISTORY_LIMIT - 1)
+    // Those not watched for longest leave the history beyond the limit (their words stay).
+    const dropped = videoHistory().filter((entry) => entry.id !== video.id).sort((a, b) => b.watchedAt - a.watchedAt).slice(HISTORY_LIMIT - 1)
         .map((entry): LibraryEntry => ({ id: videoId(entry.id), updatedAt: nextChange(videoId(entry.id)), deleted: true }));
     change([{ id, updatedAt: nextChange(id), kind: "video", data }, ...dropped]);
 }
