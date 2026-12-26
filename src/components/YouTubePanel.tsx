@@ -251,7 +251,7 @@ export default function YouTubePanel({
             playerElement.current.append(host);
             player.current = new YT.Player(host, {
                 videoId: video.id,
-                playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+                playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1, disablekb: 1 },
                 events: {
                     onStateChange: (event: { data: number }) => {
                         setPlaying(event.data === YT.PlayerState.PLAYING);
@@ -269,6 +269,40 @@ export default function YouTubePanel({
         callbacks.current.onPlayingChange(false);
         callbacks.current.onWatchingChange(null);
     }, []);
+
+    // Arrow keys jump a third as far as on YouTube (5 s / 3), space pauses. The player's own keys are off and a click
+    // into it gives the keyboard back to the page (keys pressed in the player never reach it). In a text field only
+    // while it is empty, so moving the cursor still works.
+    useEffect(() => {
+        if (!video) return;
+        const step = 5 / 3;
+        const onKey = (event: KeyboardEvent) => {
+            const control = player.current;
+            if (!control || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (!["ArrowLeft", "ArrowRight", " "].includes(event.key)) return;
+            const target = event.target as HTMLElement | null;
+            if (target?.isContentEditable || target instanceof HTMLSelectElement) return;
+            if (target instanceof HTMLInputElement && (target.type === "range" || target.value)) return;
+            if (target instanceof HTMLTextAreaElement && target.value) return;
+            if (event.key === " " && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLButtonElement)) return;
+            event.preventDefault();
+            if (event.key === " ") {
+                if (control.getPlayerState() === 1) control.pauseVideo(); else control.playVideo();
+                return;
+            }
+            control.seekTo(Math.max(0, control.getCurrentTime() + (event.key === "ArrowLeft" ? -step : step)), true);
+        };
+        const onBlur = () => window.setTimeout(() => {
+            const active = document.activeElement;
+            if (active instanceof HTMLIFrameElement && playerElement.current?.contains(active)) active.blur();
+        }, 0);
+        window.addEventListener("keydown", onKey);
+        window.addEventListener("blur", onBlur);
+        return () => {
+            window.removeEventListener("keydown", onKey);
+            window.removeEventListener("blur", onBlur);
+        };
+    }, [video]);
 
     useEffect(() => {
         player.current?.setVolume(duck ? 20 : 100);

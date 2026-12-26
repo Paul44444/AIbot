@@ -23,6 +23,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(405).json({ error: "Method not allowed" });
     }
 
+    const line = typeof req.body?.line === "string" ? req.body.line.trim().slice(0, 300) : "";
+    if (line) return splitLine(line, typeof req.body?.target === "string" ? req.body.target.slice(0, 40) : "English", res);
+
     const word = typeof req.body?.word === "string" ? req.body.word.trim().slice(0, 80) : "";
     const context = typeof req.body?.context === "string" ? req.body.context.trim().slice(0, 500) : "";
 
@@ -71,5 +74,69 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (error) {
         console.error("Word lookup error:", error);
         return res.status(500).json({ error: "Word lookup failed" });
+    }
+}
+
+/**
+ * A subtitle line split into the words a learner would look up, each with its pronunciation and its meaning in this
+ * sentence, so every word of it can be hovered (the dictionary alone misses compounds, names and new words).
+ */
+async function splitLine(line: string, target: string, res: VercelResponse) {
+    try {
+        const response = await fetch("https://api.openai.com/v1/responses", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+            body: JSON.stringify({
+                model: "gpt-4.1-mini",
+                instructions: `You split a subtitle line into words for a language learner who hovers over each word to see it.
+Give every word of the line, in order, exactly as written in the line (same characters), so that the words put
+together are the whole line without its spaces and punctuation. Keep together what is one word or one fixed name
+(e.g. 豆梨树, 纪念馆, 幸存); split off particles and grammar words (的, 了, に, を …). For each word: its pronunciation
+(Chinese: Hanyu Pinyin with tone marks only, no tone numbers, syllables of a word written together, e.g. "dòulíshù";
+Japanese: the word in hiragana, then romaji; other languages: a simple learner-friendly pronunciation) and a short,
+precise translation into ${target} that fits this sentence (for plants, animals, places and names the exact one, e.g.
+豆梨树 "Callery pear tree", not just "pear tree"; for grammar words, what they do here).`,
+                input: line,
+                max_output_tokens: 1500,
+                text: {
+                    format: {
+                        type: "json_schema",
+                        name: "line_words",
+                        strict: true,
+                        schema: {
+                            type: "object",
+                            properties: {
+                                words: {
+                                    type: "array",
+                                    items: {
+                                        type: "object",
+                                        properties: {
+                                            word: { type: "string" },
+                                            pronunciation: { type: "string" },
+                                            translation: { type: "string" },
+                                        },
+                                        required: ["word", "pronunciation", "translation"],
+                                        additionalProperties: false,
+                                    },
+                                },
+                            },
+                            required: ["words"],
+                            additionalProperties: false,
+                        },
+                    },
+                },
+            }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            console.error("Line split OpenAI error:", data?.error?.message ?? data);
+            return res.status(502).json({ error: "Line split failed" });
+        }
+        const { words } = JSON.parse(extractOutputText(data)) as { words: WordInfo[] };
+        res.setHeader("Cache-Control", "public, s-maxage=2592000");
+        return res.status(200).json({ words });
+    } catch (error) {
+        console.error("Line split error:", error);
+        return res.status(500).json({ error: "Line split failed" });
     }
 }

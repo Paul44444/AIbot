@@ -4,7 +4,7 @@ import { Eye, EyeOff } from "lucide-react";
 import type { CharacterId } from "../data/characters";
 import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { useSimplified } from "../utils/simplified";
-import { loadDictionaryFor, lookupWordInfo, refineChineseSegments, type WordInfo } from "../utils/wordLookup";
+import { alignLineWords, loadDictionaryFor, lookupLineWords, lookupWordInfo, needsLineSplit, refineChineseSegments, type LineWord, type WordInfo } from "../utils/wordLookup";
 import {
     cancelPreparing,
     linesAt,
@@ -53,20 +53,33 @@ function loadSettings(): Settings {
     }
 }
 
-function Words({ text, language, onHover }: { text: string; language: string; onHover: (on: boolean) => void }) {
+function Words({ text, language, target, onHover }: { text: string; language: string; target: string; onHover: (on: boolean) => void }) {
     const [word, setWord] = useState<{ text: string; info?: WordInfo } | null>(null);
     const segmenter = useRef(new Intl.Segmenter(language || undefined, { granularity: "word" }));
-    // The browser's split first; for Chinese, mended by the dictionary once its sections are there.
-    const [parts, setParts] = useState<{ segment: string; isWordLike?: boolean }[]>(() => Array.from(segmenter.current.segment(text)));
+    // The browser's split first; for Chinese, mended by the dictionary once its sections are there; for Chinese and
+    // Japanese then the AI's split of the line, each word with its meaning in it (so no word is left without one).
+    const [parts, setParts] = useState<LineWord[]>(() => Array.from(segmenter.current.segment(text)));
     useEffect(() => {
         const split = Array.from(segmenter.current.segment(text));
         setParts(split);
         let current = true;
-        void loadDictionaryFor(text).then((chinese) => { if (chinese && current) setParts(refineChineseSegments(split)); });
+        let byAi = false;
+        void loadDictionaryFor(text).then((chinese) => { if (chinese && current && !byAi) setParts(refineChineseSegments(split)); });
+        if (needsLineSplit(text)) {
+            lookupLineWords(text, target).then((words) => {
+                const aligned = alignLineWords(text, words);
+                if (aligned && current) { byAi = true; setParts(aligned); }
+            }).catch(() => { /* The dictionary's split stays. */ });
+        }
         return () => { current = false; };
-    }, [text]);
-    const show = (segment: string) => {
+    }, [text, target]);
+    const show = (part: LineWord) => {
+        const segment = part.segment;
         onHover(true);
+        if (part.info) {
+            setWord({ text: segment, info: part.info });
+            return;
+        }
         setWord({ text: segment });
         lookupWordInfo(segment, text)
             .then((info) => setWord((current) => current?.text === segment ? { text: segment, info } : current))
@@ -77,7 +90,7 @@ function Words({ text, language, onHover }: { text: string; language: string; on
     return (
         <span className="watchWords" onMouseLeave={() => { setWord(null); onHover(false); }}>
             {parts.map((part, index) => part.isWordLike
-                ? <span key={index} className="watchWord" onMouseEnter={() => show(part.segment)} onClick={() => show(part.segment)}>{part.segment}</span>
+                ? <span key={index} className="watchWord" onMouseEnter={() => show(part)} onClick={() => show(part)}>{part.segment}</span>
                 : <span key={index}>{part.segment}</span>)}
             {word && (
                 <span className="watchWordInfo" role="status">
@@ -364,6 +377,14 @@ export default function WatchAlong({
     const [showAll, setShowAll] = useState(false);
     const allLines = prepared.length ? prepared : heardLines;
     const currentIndex = linesAt(allLines, now).index;
+    // The words of the next two prepared lines asked for ahead, so hovering works the moment they are shown.
+    useEffect(() => {
+        if (!settings.original) return;
+        for (const line of prepared.slice(currentIndex + 1, currentIndex + 3)) {
+            const text = simplified(line.text);
+            if (needsLineSplit(text)) lookupLineWords(text, settings.target).catch(() => { /* Asked again when shown. */ });
+        }
+    }, [currentIndex, prepared.length, settings.original, settings.target]); // eslint-disable-line react-hooks/exhaustive-deps
     const listElement = useRef<HTMLOListElement | null>(null);
     const overList = useRef(false);
     useEffect(() => {
@@ -513,7 +534,7 @@ export default function WatchAlong({
                         <div key={line.id} className={`watchLine${index < shown.length - 1 ? " isOlder" : ""}${line.final ? "" : " isPartial"}`}>
                             {settings.original && (
                                 <p className="watchOriginal">
-                                    {line.final ? <Words text={simplified(line.original ?? line.text)} language={settings.language} onHover={hold} /> : simplified(line.text)}
+                                    {line.final ? <Words text={simplified(line.original ?? line.text)} language={settings.language} target={settings.target} onHover={hold} /> : simplified(line.text)}
                                 </p>
                             )}
                             {settings.romanization && line.romanization && <p className="watchRomanization">{line.romanization}</p>}
