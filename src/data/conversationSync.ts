@@ -4,6 +4,7 @@
 // a few seconds after they happen. Needs the owner's password (the usage panel's).
 
 import { calendarChanges, mergeCalendar, onLocalCalendarChange, type CalendarEntry } from "../utils/calendar";
+import { libraryChanges, mergeLibrary, onLocalLibraryChange, type LibraryEntry } from "../utils/videoLibrary";
 import { loadStoredConversations, saveFetchedConversations, type StoredConversation } from "./conversationStorage";
 
 export const OWNER_PASSWORD_KEY = "usageReportPassword";
@@ -17,6 +18,8 @@ const BATCH_BYTES = 1_500_000;
 const REFRESH_MS = 10 * 60_000;
 const SEND_DELAY_MS = 3 * 60_000;
 const CALENDAR_DELAY_MS = 4000;
+/** Words are picked in bursts while watching: sent together a minute later (each send writes the index). */
+const LIBRARY_DELAY_MS = 60_000;
 const LOCKED_PAUSE_MS = 60 * 60_000;
 
 export type RemoteMeta = {
@@ -182,11 +185,25 @@ async function sendCalendar(remote: CalendarEntry[]) {
     mergeCalendar(result.calendar);
 }
 
+/** Sends what changed in the video library here; the server answers with the library of all computers. */
+async function sendLibrary(remote: LibraryEntry[]) {
+    const changes = libraryChanges(remote);
+    if (!changes.length) return;
+    const result = await call<{ library: LibraryEntry[] }>("library", { entries: changes });
+    if (!result) return;
+    libraryOnServer = result.library;
+    lastIndex = null; // The index changed: read it whole next time.
+    mergeLibrary(result.library);
+}
+
+/** The server's video library as last seen this visit (null: not yet). */
+let libraryOnServer: LibraryEntry[] | null = null;
+
 /** The server's calendar as last seen this visit (null: not yet). */
 let calendarOnServer: CalendarEntry[] | null = null;
 
 /** The index as last read this visit, with its version: asked again, the server only says whether it changed. */
-type IndexReply = { conversations: RemoteMeta[]; calendar?: CalendarEntry[]; etag?: string | null; unchanged?: boolean };
+type IndexReply = { conversations: RemoteMeta[]; calendar?: CalendarEntry[]; library?: LibraryEntry[]; etag?: string | null; unchanged?: boolean };
 let lastIndex: (IndexReply & { etag: string }) | null = null;
 
 let running: Promise<void> | null = null;
@@ -210,6 +227,13 @@ export function syncNow(): Promise<void> {
             } catch (error) {
                 // The conversations are still synchronized.
                 calendarError = error;
+            }
+            try {
+                libraryOnServer = index.library ?? [];
+                mergeLibrary(libraryOnServer);
+                await sendLibrary(libraryOnServer);
+            } catch (error) {
+                calendarError ??= error;
             }
             const remote = new Map(index.conversations.map((meta) => [meta.id, meta]));
             indexAfterSend = null;
@@ -382,11 +406,29 @@ export function startConversationSync() {
             });
         }, CALENDAR_DELAY_MS);
     });
+    let libraryTimer: number | undefined;
+    const sendLibraryNow = () => {
+        libraryTimer = undefined;
+        if (!libraryOnServer) return void syncNow();
+        sendLibrary(libraryOnServer).catch((error) => {
+            console.error("Video library sync:", error);
+            setStatus(failedStatus(error));
+        });
+    };
+    onLocalLibraryChange(() => {
+        if (status.state === "notConfigured" || status.state === "needsPassword" || Date.now() < pausedUntil) return;
+        if (libraryTimer !== undefined) return; // Already waiting: sent together with what comes until then.
+        libraryTimer = window.setTimeout(sendLibraryNow, LIBRARY_DELAY_MS);
+    });
     const automatic = () => Date.now() >= pausedUntil;
     window.setInterval(() => { if (document.visibilityState === "visible" && automatic()) void syncNow(); }, REFRESH_MS);
     document.addEventListener("visibilitychange", () => {
         if (!automatic()) return;
         if (document.visibilityState === "hidden") {
+            if (libraryTimer !== undefined) {
+                window.clearTimeout(libraryTimer);
+                sendLibraryNow();
+            }
             // Leaving the page: what is still waiting goes now.
             if (timer !== undefined) {
                 window.clearTimeout(timer);

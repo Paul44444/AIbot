@@ -101,7 +101,7 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
     return (
         <ol className="ytHistory">
             {entries.map((entry) => {
-                const share = preparedShare(entry.id);
+                const share = Math.max(preparedShare(entry.id), entry.prepared ?? 0);
                 const words = vocabulary(entry.id).length;
                 return (
                     <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : undefined}>

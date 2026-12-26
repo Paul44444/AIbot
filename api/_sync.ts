@@ -27,7 +27,46 @@ export type ConversationMeta = {
 /** A calendar event, or the trace of a deleted one (see src/utils/calendar.ts). */
 type CalendarEntry = { id: string; updatedAt: number; deleted?: true; [field: string]: unknown };
 /** The calendar lives in the index, which browsers read anyway: no extra store requests. */
-type Index = { version: 1; conversations: Record<string, ConversationMeta>; calendar?: Record<string, CalendarEntry> };
+type Index = {
+    version: 1;
+    conversations: Record<string, ConversationMeta>;
+    calendar?: Record<string, CalendarEntry>;
+    /** Videos watched and words picked from them (see src/utils/videoLibrary.ts), also in the index. */
+    library?: Record<string, LibraryEntry>;
+};
+type LibraryEntry = { id: string; updatedAt: number; deleted?: true; kind?: "video" | "word"; video?: string; data?: Record<string, unknown> };
+const VIDEO_ID = /^[\w-]{6,20}$/;
+const text = (value: unknown, limit: number) => String(value ?? "").slice(0, limit);
+const number = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
+
+/** A video or word of the library with only the fields it should have, or null if it makes no sense. */
+function libraryEntry(raw: unknown): LibraryEntry | null {
+    const entry = raw as Record<string, unknown> | null;
+    if (!entry || typeof entry.id !== "string" || entry.id.length > 200) return null;
+    const updatedAt = number(entry.updatedAt);
+    const [kind, video, ...word] = entry.id.split(":");
+    if (!["video", "word"].includes(kind) || !VIDEO_ID.test(video ?? "") || (kind === "word") !== (word.length > 0)) return null;
+    if (entry.deleted) return { id: entry.id, deleted: true, updatedAt };
+    const data = (entry.data ?? {}) as Record<string, unknown>;
+    if (kind === "video") {
+        return {
+            id: entry.id, updatedAt, kind: "video",
+            data: {
+                id: video, title: text(data.title, 300), channelTitle: text(data.channelTitle, 200),
+                thumbnail: /^https:\/\/i\.ytimg\.com\//.test(String(data.thumbnail)) ? text(data.thumbnail, 300) : "",
+                duration: number(data.duration), watchedAt: number(data.watchedAt),
+                ...(data.prepared ? { prepared: Math.min(1, Math.max(0, number(data.prepared))) } : {}),
+            },
+        };
+    }
+    return {
+        id: entry.id, updatedAt, kind: "word", video,
+        data: {
+            word: word.join(":").slice(0, 60), pronunciation: text(data.pronunciation, 200), translation: text(data.translation, 500),
+            at: number(data.at), line: text(data.line, 400), addedAt: number(data.addedAt),
+        },
+    };
+}
 
 const INDEX = "index.json";
 const path = (id: string) => `conversations/${id}.json`;
@@ -163,6 +202,7 @@ export async function conversationSync(body: Record<string, unknown> | undefined
                 etag: info?.etag ?? null,
                 conversations: Object.values(index?.value.conversations ?? {}),
                 calendar: Object.values(index?.value.calendar ?? {}),
+                library: Object.values(index?.value.library ?? {}),
             });
         }
         // Calendar changes from one computer; answers with the calendar of all of them.
@@ -178,6 +218,19 @@ export async function conversationSync(body: Record<string, unknown> | undefined
             };
             const index = incoming.length ? await updateIndex(merge) : (await read<Index>(INDEX))?.value;
             return res.status(200).json({ configured: true, calendar: Object.values(index?.calendar ?? {}) });
+        }
+        // Library changes (videos watched, words picked) from one computer; answers with the library of all of them.
+        if (op === "library") {
+            const incoming = (Array.isArray(body?.entries) ? body.entries : []).slice(0, MAX_ENTRIES)
+                .map(libraryEntry).filter((entry): entry is LibraryEntry => Boolean(entry));
+            const merge = (index: Index) => {
+                const library = index.library ??= {};
+                for (const entry of incoming) {
+                    if (!Object.hasOwn(library, entry.id) || entry.updatedAt > library[entry.id].updatedAt) library[entry.id] = entry;
+                }
+            };
+            const index = incoming.length ? await updateIndex(merge) : (await read<Index>(INDEX))?.value;
+            return res.status(200).json({ configured: true, library: Object.values(index?.library ?? {}) });
         }
         if (op === "get") {
             const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, MAX_IDS);

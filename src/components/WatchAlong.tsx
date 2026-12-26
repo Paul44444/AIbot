@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookmarkPlus, Eye, EyeOff, Trash2 } from "lucide-react";
-import { addVocab, onLibraryChange, removeVocab, vocabulary, type VocabWord } from "../utils/videoLibrary";
+import { addVocab, notePrepared, onLibraryChange, removeVocab, vocabulary, type VocabWord } from "../utils/videoLibrary";
 import type { CharacterId } from "../data/characters";
 import { formatClock, startWatchAlong, tabShared, type CommentSize, type Commentary, type SeeingStatus, type SubtitleLine, type WatchAlong as Session } from "../utils/watchAlong";
 import { useSimplified } from "../utils/simplified";
@@ -15,6 +15,7 @@ import {
     preparedLines,
     preparedOffset,
     preparedRanges,
+    preparedShare,
     preparingProgress,
     setPreparedOffset,
     type PrepareState,
@@ -344,6 +345,8 @@ export default function WatchAlong({
         refresh();
         return onPreparedChange((id, target) => { if (id === videoId && target === settings.target) refresh(); });
     }, [videoId, settings.target]);
+    // How much is ready, for the history on every computer.
+    useEffect(() => { notePrepared(videoId, preparedShare(videoId)); }, [videoId, ranges]);
 
     // Where the video is (the subtitles follow it).
     const [now, setNow] = useState(0);
