@@ -23,6 +23,10 @@ export type Todo = {
     /** That entry's start, "YYYY-MM-DDTHH:mm" local time. */
     due?: string;
     allDay?: boolean;
+    /** Shown first and in red. */
+    urgent?: boolean;
+    /** A big project: a wider box. */
+    big?: boolean;
 };
 
 export type TodoEntry = Todo | { id: string; deleted: true; updatedAt: number };
@@ -99,7 +103,7 @@ export function addTodo(title: string) {
     return todo;
 }
 
-export function updateTodo(id: string, change: Partial<Pick<Todo, "title" | "notes" | "status">>) {
+export function updateTodo(id: string, change: Partial<Pick<Todo, "title" | "notes" | "status" | "urgent" | "big">>) {
     refresh();
     const current = todos.find((todo) => todo.id === id);
     if (!current) return;
@@ -190,6 +194,6 @@ export function mergeTodos(remote: TodoEntry[]) {
 export function todoContext() {
     const open = todos.filter((todo) => todo.status === "open");
     if (!open.length) return "";
-    const list = open.slice(-25).map((todo) => `- ${todo.title || "(untitled)"}${todo.due ? ` (in the calendar: ${todo.due.replace("T", " ")})` : ""}`);
+    const list = open.slice(-25).map((todo) => `- ${todo.urgent ? "[URGENT] " : ""}${todo.big ? "[big project] " : ""}${todo.title || "(untitled)"}${todo.due ? ` (in the calendar: ${todo.due.replace("T", " ")})` : ""}`);
     return `[Work plan] Open TODOs in the user's work panel (the briefcase button at the top):\n${list.join("\n")}`;
 }

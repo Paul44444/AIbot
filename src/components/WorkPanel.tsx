@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Ban, CalendarDays, Check, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Ban, CalendarDays, Check, Flame, Mountain, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { addTodo, deleteTodo, getTodos, subscribe, updateTodo, type Todo, type TodoStatus } from "../utils/todos";
 import { getEvents, parseLocal, subscribe as subscribeCalendar } from "../utils/calendar";
 import { syncNow } from "../data/conversationSync";
@@ -8,7 +8,7 @@ import SyncBadge from "./SyncBadge";
 // The work panel: TODOs as boxes, yellow while open, green when done, grey when declined.
 // Calendar entries whose title starts with "TODO:" show up here by themselves.
 
-type Filter = "all" | TodoStatus;
+type Filter = "all" | TodoStatus | "urgent" | "big";
 
 const LOCALE = navigator.language || "en-GB";
 const GERMAN = LOCALE.toLowerCase().startsWith("de");
@@ -18,7 +18,8 @@ const TEXT = GERMAN ? {
     title: "Arbeit", newTodo: "Neues TODO … (Enter)", add: "Hinzufügen", close: "Arbeitspanel schließen",
     calendar: "Kalender", toCalendar: "Im Kalender zeigen", notes: "Notizen …", done: "Erledigt", declined: "Abgelehnt",
     reopen: "Wieder offen", delete: "Löschen", untitled: "Ohne Titel",
-    filters: { all: "Alle", open: "Offen", done: "Erledigt", declined: "Abgelehnt" } as Record<Filter, string>,
+    filters: { all: "Alle", open: "Offen", done: "Erledigt", declined: "Abgelehnt", urgent: "Dringend", big: "Großprojekte" } as Record<Filter, string>,
+    urgent: "Dringend", big: "Großprojekt", markUrgent: "Als dringend markieren (Klick nochmal: aufheben)", markBig: "Als Großprojekt markieren (Klick nochmal: aufheben)",
     status: { open: "Offen", done: "Erledigt", declined: "Abgelehnt" } as Record<TodoStatus, string>,
     empty: "Noch keine TODOs. Schreib oben eins hin, oder trag im Kalender einen Termin ein, der mit „TODO:“ beginnt.",
     emptyFilter: "Hier ist gerade nichts.",
@@ -28,7 +29,8 @@ const TEXT = GERMAN ? {
     title: "Work", newTodo: "New TODO … (Enter)", add: "Add", close: "Close work panel",
     calendar: "Calendar", toCalendar: "Show in the calendar", notes: "Notes …", done: "Done", declined: "Declined",
     reopen: "Open again", delete: "Delete", untitled: "Untitled",
-    filters: { all: "All", open: "Open", done: "Done", declined: "Declined" } as Record<Filter, string>,
+    filters: { all: "All", open: "Open", done: "Done", declined: "Declined", urgent: "Urgent", big: "Big projects" } as Record<Filter, string>,
+    urgent: "Urgent", big: "Big project", markUrgent: "Mark as urgent (click again to unmark)", markBig: "Mark as big project (click again to unmark)",
     status: { open: "Open", done: "Done", declined: "Declined" } as Record<TodoStatus, string>,
     empty: "No TODOs yet. Write one above, or put an entry starting with “TODO:” in the calendar.",
     emptyFilter: "Nothing here right now.",
@@ -57,7 +59,7 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
     const [draft, setDraft] = useState("");
     const [filter, setFilter] = useState<Filter>(() => {
         const saved = localStorage.getItem(FILTER_KEY);
-        return saved === "open" || saved === "done" || saved === "declined" ? saved : "all";
+        return saved === "open" || saved === "done" || saved === "declined" || saved === "urgent" || saved === "big" ? saved : "all";
     });
     const [flash, setFlash] = useState(focusId);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -81,7 +83,7 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
     useEffect(() => {
         if (!focusId) return;
         const todo = getTodos().find((candidate) => candidate.id === focusId);
-        if (todo && filter !== "all" && todo.status !== filter) setFilter("all");
+        if (todo && !matches(todo, filter)) setFilter("all");
         setFlash(focusId);
         const frame = requestAnimationFrame(() => {
             panelRef.current?.querySelector(`[data-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -109,13 +111,19 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
     }, [onClose]);
 
     const eventIds = useMemo(() => new Set(events.map((event) => event.id)), [events]);
-    const sorted = useMemo(() => [...todos].sort((a, b) => b.createdAt - a.createdAt), [todos]);
+    // Open urgent ones first, then open big projects, then the rest; newest first within each.
+    const rank = (todo: Todo) => todo.status !== "open" ? 2 : todo.urgent ? 0 : todo.big ? 1 : 2;
+    const sorted = useMemo(() => [...todos].sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt), [todos]);
     const counts = useMemo(() => {
-        const result: Record<Filter, number> = { all: todos.length, open: 0, done: 0, declined: 0 };
-        for (const todo of todos) result[todo.status] += 1;
+        const result: Record<Filter, number> = { all: todos.length, open: 0, done: 0, declined: 0, urgent: 0, big: 0 };
+        for (const todo of todos) {
+            result[todo.status] += 1;
+            if (todo.urgent) result.urgent += 1;
+            if (todo.big) result.big += 1;
+        }
         return result;
     }, [todos]);
-    const shown = filter === "all" ? sorted : sorted.filter((todo) => todo.status === filter);
+    const shown = sorted.filter((todo) => matches(todo, filter));
 
     const submit = () => {
         if (!draft.trim()) return;
@@ -135,7 +143,7 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
                     </button>
                 </form>
                 <div className="calViews" role="tablist">
-                    {(["all", "open", "done", "declined"] as Filter[]).map((option) => (
+                    {(["all", "open", "done", "declined", "urgent", "big"] as Filter[]).map((option) => (
                         <button key={option} type="button" role="tab" data-filter={option} aria-selected={filter === option} onClick={() => changeFilter(option)}>
                             {TEXT.filters[option]} <small>{counts[option]}</small>
                         </button>
@@ -171,6 +179,13 @@ export default function WorkPanel({ onClose, onOpenCalendar, focusId }: {
     );
 }
 
+function matches(todo: Todo, filter: Filter) {
+    if (filter === "all") return true;
+    if (filter === "urgent") return !!todo.urgent;
+    if (filter === "big") return !!todo.big;
+    return todo.status === filter;
+}
+
 function TodoBox({ todo, flash, linked, onOpenCalendar }: { todo: Todo; flash: boolean; linked: boolean; onOpenCalendar: () => void }) {
     // Edited here, saved when the field is left (so another computer's change doesn't fight the typing).
     const [title, setTitle] = useState(todo.title);
@@ -190,9 +205,11 @@ function TodoBox({ todo, flash, linked, onOpenCalendar }: { todo: Todo; flash: b
     };
 
     return (
-        <li className="workBox" data-id={todo.id} data-status={todo.status} data-flash={flash || undefined}>
+        <li className="workBox" data-id={todo.id} data-status={todo.status} data-urgent={todo.urgent || undefined} data-big={todo.big || undefined} data-flash={flash || undefined}>
             <div className="workBoxTop">
                 <span className="workStatus">{TEXT.status[todo.status]}</span>
+                {todo.urgent && <span className="workTag workTagUrgent"><Flame size={12} aria-hidden="true" /> {TEXT.urgent}</span>}
+                {todo.big && <span className="workTag workTagBig"><Mountain size={12} aria-hidden="true" /> {TEXT.big}</span>}
                 {todo.due && (
                     linked ? (
                         <button type="button" className="workDue" onClick={onOpenCalendar} title={`${TEXT.toCalendar}\n${TEXT.fromCalendar}`}>
@@ -236,6 +253,14 @@ function TodoBox({ todo, flash, linked, onOpenCalendar }: { todo: Todo; flash: b
                     <button type="button" className="workReopen" onClick={() => updateTodo(todo.id, { status: "open" })}><RotateCcw size={14} aria-hidden="true" /> {TEXT.reopen}</button>
                 )}
                 <span />
+                <button type="button" className="workFlag workFlagUrgent" aria-pressed={!!todo.urgent} title={TEXT.markUrgent} aria-label={TEXT.urgent}
+                    onClick={() => updateTodo(todo.id, { urgent: !todo.urgent || undefined })}>
+                    <Flame size={15} aria-hidden="true" />
+                </button>
+                <button type="button" className="workFlag workFlagBig" aria-pressed={!!todo.big} title={TEXT.markBig} aria-label={TEXT.big}
+                    onClick={() => updateTodo(todo.id, { big: !todo.big || undefined })}>
+                    <Mountain size={15} aria-hidden="true" />
+                </button>
                 <button
                     type="button"
                     className="workDelete"

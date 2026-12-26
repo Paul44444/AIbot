@@ -88,6 +88,8 @@ function todoEntry(raw: unknown): TodoEntry | null {
         updatedAt,
         ...(entry.notes ? { notes: text(entry.notes, 20_000) } : {}),
         ...(typeof entry.eventId === "string" && ID.test(entry.eventId) ? { eventId: entry.eventId } : {}),
+        ...(entry.urgent ? { urgent: true } : {}),
+        ...(entry.big ? { big: true } : {}),
         ...(LOCAL_TIME.test(String(entry.due)) ? { due: entry.due, allDay: Boolean(entry.allDay) } : {}),
     };
 }
