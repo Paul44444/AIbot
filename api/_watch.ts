@@ -358,21 +358,37 @@ export async function prepareSubtitles(id: string, from: number, to: number, lan
             return await gemini(plain, { responseMimeType: "application/json", responseSchema: SUBTITLE_SCHEMA, maxOutputTokens: 30000 }, SUBTITLE_PROMPT, use);
         }
     };
-    // When a model is overloaded (503, 429, 500), the next one is asked.
+    // When a model is overloaded (503, 429, 500), the next one is asked; also when its answer mostly repeats itself.
     const models = [model, ...SUBTITLE_FALLBACKS.filter((other) => other !== model)];
-    let answer;
-    for (let index = 0; ; index++) {
+    let best: ReturnType<typeof subtitleLines> | null = null;
+    let tokens = 0;
+    for (let index = 0; index < models.length; index++) {
+        let answer;
         try {
             answer = await once(models[index]);
-            break;
         } catch (error) {
             // Overloaded, or this model's daily limit used up: the next model has its own.
             const busy = /^(429|500|503) /.test(String((error as Error).message));
-            if (!busy || index === models.length - 1) throw error;
+            if (!busy || index === models.length - 1) {
+                if (best) break;
+                throw error;
+            }
             console.warn(`Subtitles: ${models[index]} busy, asking ${models[index + 1]}:`, (error as Error).message.slice(0, 120));
+            continue;
         }
+        tokens += (answer.usage?.promptTokenCount ?? 0) + (answer.usage?.candidatesTokenCount ?? 0);
+        const result = subtitleLines(answer.result.lines, from, to);
+        if (!best || result.lines.length > best.lines.length) best = result;
+        if (!result.repeated) break;
+        console.warn(`Subtitles ${id} ${from}-${to}: ${models[index]} repeated itself (${result.raw} lines, ${result.lines.length} different)`);
     }
-    const raw = Array.isArray(answer.result.lines) ? answer.result.lines as Record<string, unknown>[] : [];
+    // Mostly the same sentence on every model (a song, a chant, or a model stuck): the different lines, without repeats.
+    return { lines: best!.lines, tokens };
+}
+
+/** The lines of an answer: in the stretch, in order, without a sentence repeated right after, each ending where the next begins. */
+function subtitleLines(answerLines: unknown, from: number, to: number) {
+    const raw = Array.isArray(answerLines) ? answerLines as Record<string, unknown>[] : [];
     // Sometimes the times count from the start of the stretch instead of the video: then they are shifted.
     const starts = raw.map((line) => Number(line.start)).filter(Number.isFinite);
     const absolute = starts.filter((start) => start >= from - 2 && start <= to + 2).length;
@@ -396,9 +412,7 @@ export async function prepareSubtitles(id: string, from: number, to: number, lan
         const next = lines[index + 1];
         if (next && line.end > next.start) line.end = Math.max(line.start + 0.5, next.start);
     });
-    // Mostly the same sentence over and over: a broken answer, not subtitles (asked again later).
-    if (raw.length >= 6 && lines.length < raw.length * 0.5) throw new Error(`Subtitles repeated themselves (${raw.length} lines, ${lines.length} different)`);
-    return { lines, tokens: (answer.usage?.promptTokenCount ?? 0) + (answer.usage?.candidatesTokenCount ?? 0) };
+    return { lines, raw: raw.length, repeated: raw.length >= 6 && lines.length < raw.length * 0.5 };
 }
 
 /** A YouTube search typed in one language, as people search in another (e.g. "world trade center" → "世界贸易中心"). */

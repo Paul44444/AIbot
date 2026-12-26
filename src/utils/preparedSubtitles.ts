@@ -32,7 +32,8 @@ const NEAR = [20, 40, 60, 120];
 /** Further away (the beginning, after jumping in later): long stretches. */
 const FAR = [120];
 const OLD_CHUNK = 180;
-const PARALLEL = 4;
+/** Stretches asked for at once (on Gemini's paid tier, a 2-minute stretch takes about 15 s). */
+const PARALLEL = 6;
 /** v2: made again (the first version could keep a sentence repeated by a stuck model). */
 const PREFIX = "preparedSubtitles2:";
 const KEPT = 60;
@@ -280,7 +281,7 @@ export function prepareSubtitles(id: string, duration: number, language: string,
                 emit(id, target);
                 await one(range);
                 const took = (Date.now() - (job.started.get(range) ?? Date.now())) / 1000;
-                if (!job.abort.signal.aborted) tookSeconds = tookSeconds * 0.6 + took * 0.4;
+                if (!job.abort.signal.aborted) secondsPerSecond = secondsPerSecond * 0.6 + Math.max(0.01, took - BASE_SECONDS) / Math.max(1, range[1] - range[0]) * 0.4;
                 job.started.delete(range);
                 job.working = job.working.filter((other) => other !== range);
             }
@@ -290,8 +291,10 @@ export function prepareSubtitles(id: string, duration: number, language: string,
     })();
 }
 
-/** How long a stretch took lately (seconds): Gemini needs about half a minute for any stretch, short or long. */
-let tookSeconds = 35;
+/** How long a stretch takes: a few seconds, plus (lately) this much per second of video. */
+const BASE_SECONDS = 2;
+let secondsPerSecond = 0.13;
+const expected = ([from, to]: Range) => BASE_SECONDS + secondsPerSecond * (to - from);
 
 /** What is being prepared right now (with a guess of the seconds left) and what comes after, with the time shift. */
 export function preparingProgress(id: string, target: string) {
@@ -302,7 +305,7 @@ export function preparingProgress(id: string, target: string) {
         working: job.working.map((range) => ({
             from: range[0] + offset,
             to: range[1] + offset,
-            left: Math.max(0, Math.round(tookSeconds - (Date.now() - (job.started.get(range) ?? Date.now())) / 1000)),
+            left: Math.max(0, Math.round(expected(range) - (Date.now() - (job.started.get(range) ?? Date.now())) / 1000)),
         })),
         queued: job.queue.map(([from, to]): Range => [from + offset, to + offset]),
     };
