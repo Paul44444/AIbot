@@ -1,11 +1,14 @@
-// Keeps this browser's conversations, calendar, TODOs and video library in step with the server, so every computer sees all
+// Keeps this browser's conversations, calendar, TODOs, video library and prepared subtitles in step with the server, so every computer sees all
 // of them. The browser loads only the index (titles, dates, lengths); a conversation from
 // another computer is fetched when it is opened or searched. Changes made here are sent up
 // a few seconds after they happen. Needs the owner's password (the usage panel's).
 
 import { calendarChanges, mergeCalendar, onLocalCalendarChange, type CalendarEntry } from "../utils/calendar";
 import { mergeTodos, onLocalTodosChange, todoChanges, type TodoEntry } from "../utils/todos";
-import { libraryChanges, mergeLibrary, onLocalLibraryChange, type LibraryEntry } from "../utils/videoLibrary";
+import { libraryChanges, mergeLibrary, onLocalLibraryChange, videoHistory, type LibraryEntry } from "../utils/videoLibrary";
+import {
+    onPreparedChange, preparedShare, setSubtitleStore, sharedSubtitles, subtitleSignature, type SharedSubtitles,
+} from "../utils/preparedSubtitles";
 import { loadStoredConversations, saveFetchedConversations, type StoredConversation } from "./conversationStorage";
 
 export const OWNER_PASSWORD_KEY = "usageReportPassword";
@@ -22,6 +25,10 @@ const CALENDAR_DELAY_MS = 4000;
 /** Words are picked in bursts while watching: sent together a minute later (each send writes the index). */
 const LIBRARY_DELAY_MS = 60_000;
 const LOCKED_PAUSE_MS = 60 * 60_000;
+/** Prepared subtitles arrive a stretch at a time: sent a minute after the first new one (each send is one write). */
+const SUBTITLES_DELAY_MS = 60_000;
+/** Which subtitles the server has (by signature), so nothing is sent twice. */
+const SUBTITLES_SENT_KEY = "subtitlesSent";
 
 export type RemoteMeta = {
     id: string;
@@ -400,11 +407,69 @@ export function setOwnerPassword(value: string) {
     void syncNow();
 }
 
+/** Whether asking the server makes sense now (set up, password known, not paused). */
+const reachable = () => Boolean(password()) && status.state !== "notConfigured" && status.state !== "needsPassword" && Date.now() >= pausedUntil;
+
+const subtitlesSent = () => readJson<Record<string, string>>(SUBTITLES_SENT_KEY, {});
+function noteSubtitlesSent(name: string, signature: string) {
+    const sent = subtitlesSent();
+    delete sent[name];
+    sent[name] = signature;
+    const names = Object.keys(sent);
+    for (const old of names.slice(0, Math.max(0, names.length - 300))) delete sent[old];
+    localStorage.setItem(SUBTITLES_SENT_KEY, JSON.stringify(sent));
+}
+
+/** Prepared subtitles go to the server, so another computer shows them at once instead of making them again. */
+function startSubtitleSync() {
+    setSubtitleStore({
+        // Only when another computer has prepared more of this video than this one (the synced history says so).
+        wanted: (id) => reachable() && (videoHistory().find((entry) => entry.id === id)?.prepared ?? 0) > preparedShare(id) + 0.02,
+        pull: async (id, target) => {
+            const result = await call<{ subtitles: SharedSubtitles | null }>("subtitlesGet", { id, target });
+            if (result?.subtitles) noteSubtitlesSent(`${id}:${target}`, subtitleSignature(result.subtitles));
+            return result?.subtitles ?? null;
+        },
+    });
+    const waiting = new Set<string>();
+    let timer: number | undefined;
+    const flush = async () => {
+        timer = undefined;
+        if (!reachable()) return;
+        const names = [...waiting];
+        waiting.clear();
+        for (const name of names) {
+            const [id, target] = name.split(":");
+            const shared = sharedSubtitles(id, target);
+            const signature = subtitleSignature(shared);
+            if (!shared || subtitlesSent()[name] === signature) continue;
+            try {
+                await call("subtitlesPut", { id, target, subtitles: shared });
+                noteSubtitlesSent(name, signature);
+            } catch (error) {
+                console.error("Subtitle sync:", error);
+            }
+        }
+    };
+    onPreparedChange((id, target) => {
+        const name = `${id}:${target}`;
+        if (!reachable() || subtitlesSent()[name] === subtitleSignature(sharedSubtitles(id, target))) return;
+        waiting.add(name);
+        timer ??= window.setTimeout(() => void flush(), SUBTITLES_DELAY_MS);
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "hidden" || timer === undefined) return;
+        window.clearTimeout(timer);
+        void flush();
+    });
+}
+
 let started = false;
 /** Starts keeping in step: now, a few seconds after each local change, and every few minutes. */
 export function startConversationSync() {
     if (started) return;
     started = true;
+    startSubtitleSync();
     let timer: number | undefined;
     const soon = () => {
         if (status.state === "notConfigured" || status.state === "needsPassword" || Date.now() < pausedUntil) return;

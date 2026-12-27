@@ -95,6 +95,35 @@ function todoEntry(raw: unknown): TodoEntry | null {
     };
 }
 
+/** A video's prepared subtitles (see src/utils/preparedSubtitles.ts), one file per video and language. */
+type SharedSubtitles = { duration: number; language: string; offset: number; chunks: Record<string, unknown[]> };
+const subtitlesPath = (id: string, target: string) => `subtitles/${id}-${target}.json`;
+const SUBTITLE_TARGETS = ["English", "German"];
+const SUBTITLES_LIMIT = 2_000_000;
+
+/** Subtitles with only the fields they should have, or null if they make no sense. */
+function sharedSubtitles(raw: unknown): SharedSubtitles | null {
+    const value = raw as Record<string, unknown> | null;
+    if (!value || typeof value.chunks !== "object" || !value.chunks) return null;
+    const chunks: Record<string, unknown[]> = {};
+    for (const [name, lines] of Object.entries(value.chunks as Record<string, unknown>).slice(0, 2000)) {
+        if (!/^\d{1,6}(-\d{1,6})?$/.test(name) || !Array.isArray(lines)) continue;
+        chunks[name] = lines.slice(0, 400).map((line) => {
+            const item = (line ?? {}) as Record<string, unknown>;
+            return {
+                start: number(item.start), end: number(item.end), text: text(item.text, 600),
+                romanization: text(item.romanization, 1200), translation: text(item.translation, 1200),
+            };
+        });
+    }
+    return {
+        duration: number(value.duration),
+        language: /^[a-z]{2}$/.test(String(value.language)) ? String(value.language) : "",
+        offset: Math.max(-30, Math.min(30, number(value.offset))),
+        chunks,
+    };
+}
+
 const INDEX = "index.json";
 const path = (id: string) => `conversations/${id}.json`;
 const ID = /^[\w-]{1,100}$/;
@@ -272,6 +301,32 @@ export async function conversationSync(body: Record<string, unknown> | undefined
             };
             const index = incoming.length ? await updateIndex(merge) : (await read<Index>(INDEX))?.value;
             return res.status(200).json({ configured: true, todos: Object.values(index?.todos ?? {}) });
+        }
+        // Prepared subtitles of one video, made on another computer (null: none yet).
+        if (op === "subtitlesGet" || op === "subtitlesPut") {
+            const id = String(body?.id ?? "");
+            const target = String(body?.target ?? "");
+            if (!VIDEO_ID.test(id) || !SUBTITLE_TARGETS.includes(target)) return res.status(400).json({ error: "Bad video" });
+            const known = await readValue<SharedSubtitles>(subtitlesPath(id, target)).catch((error: unknown) => {
+                if (error instanceof BlobNotFoundError) return null;
+                throw error;
+            });
+            if (op === "subtitlesGet") return res.status(200).json({ configured: true, subtitles: known });
+            const incoming = sharedSubtitles(body?.subtitles);
+            if (!incoming) return res.status(400).json({ error: "Bad subtitles" });
+            // Stretches from both; where both have one, the server's stays (they were made the same way).
+            const merged: SharedSubtitles = {
+                duration: Math.max(incoming.duration, known?.duration ?? 0),
+                language: known?.language || incoming.language,
+                offset: incoming.offset,
+                chunks: { ...incoming.chunks, ...known?.chunks },
+            };
+            const data = JSON.stringify(merged);
+            if (data.length > SUBTITLES_LIMIT) return res.status(413).json({ error: "Too large" });
+            await put(subtitlesPath(id, target), data, {
+                access: "private", contentType: "application/json", addRandomSuffix: false, allowOverwrite: true, cacheControlMaxAge: 60,
+            });
+            return res.status(200).json({ configured: true, chunks: Object.keys(merged.chunks).length });
         }
         if (op === "get") {
             const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, MAX_IDS);

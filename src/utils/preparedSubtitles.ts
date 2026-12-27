@@ -18,6 +18,20 @@ type Stored = {
     at: number;
 };
 
+/** A video's prepared subtitles as kept on the server for the user's other computers (see conversationSync). */
+export type SharedSubtitles = { duration: number; language: string; offset: number; chunks: Record<string, PreparedLine[]> };
+
+/** Where other computers' subtitles come from (set by conversationSync when synchronizing is set up). */
+type SubtitleStore = { wanted: (id: string, target: string) => boolean; pull: (id: string, target: string) => Promise<SharedSubtitles | null> };
+let store: SubtitleStore | null = null;
+export function setSubtitleStore(next: SubtitleStore) {
+    store = next;
+}
+/** Asked the server this visit (once per video and language). */
+const pulled = new Set<string>();
+/** Waiting for the server's copy; the latest request to prepare runs once it is in. */
+const pulling = new Map<string, () => void>();
+
 /** How far preparing has got, in seconds of the video. */
 export type PrepareState = { done: number; total: number; running: boolean; failed: number; quota: boolean };
 
@@ -91,6 +105,12 @@ function coveredRanges(stored: Stored | null): Range[] {
 }
 
 const inside = (ranges: Range[], seconds: number) => ranges.find(([from, to]) => from <= seconds + 0.5 && seconds < to - 0.5);
+/** The first second from `seconds` on that no prepared stretch covers. */
+function firstGap(ranges: Range[], seconds: number) {
+    let at = seconds;
+    for (let covered = inside(ranges, at), guard = 0; covered && guard < 10_000; covered = inside(ranges, at), guard++) at = covered[1];
+    return at;
+}
 const coveredSeconds = (ranges: Range[]) => {
     let total = 0;
     let reached = 0;
@@ -162,6 +182,10 @@ export function setPreparedOffset(id: string, target: string, offset: number) {
 export function prepareState(id: string, target: string): PrepareState | null {
     const job = jobs.get(key(id, target));
     const stored = read(id, target);
+    if (pulling.has(key(id, target))) {
+        const total = Math.round(Math.max(1, stored?.duration ?? 1));
+        return { done: Math.min(total, coveredSeconds(coveredRanges(stored))), total, running: true, failed: 0, quota: false };
+    }
     if (!stored && !job) return Date.now() < quotaUntil ? { done: 0, total: 1, running: false, failed: 0, quota: true } : null;
     const total = Math.round(Math.max(1, stored?.duration ?? job?.duration ?? 1));
     return {
@@ -192,6 +216,32 @@ export function onPreparedChange(listener: (id: string, target: string) => void)
  */
 export function prepareSubtitles(id: string, duration: number, language: string, target: string, from = 0, ahead = Infinity, soon = true) {
     const name = key(id, target);
+    // Prepared on another computer already: those subtitles are fetched first, and only what they lack is made here.
+    // Once the server's copy is in, preparing goes on from the first stretch it doesn't cover.
+    const afterPull = () => prepareSubtitles(id, duration, language, target, firstGap(coveredRanges(read(id, target)), from), ahead, soon);
+    if (pulling.has(name)) {
+        pulling.set(name, afterPull);
+        return;
+    }
+    // Asked again on later calls until the server is asked (the synced history may only arrive after the page loads).
+    if (store && !pulled.has(name)) {
+        if (store.wanted(id, target)) {
+            pulled.add(name);
+            pulling.set(name, afterPull);
+            emit(id, target);
+            const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+            void Promise.race([store.pull(id, target), timeout])
+                .then((remote) => { if (remote) mergeSharedSubtitles(id, target, remote); })
+                .catch((error) => console.error("Subtitles from the other computers:", error))
+                .finally(() => {
+                    const next = pulling.get(name);
+                    pulling.delete(name);
+                    emit(id, target);
+                    next?.();
+                });
+            return;
+        }
+    }
     if (Date.now() < quotaUntil) return;
     const running = jobs.get(name);
     if (running) {
@@ -341,6 +391,46 @@ export function preparedShare(id: string) {
         }
     } catch { /* none then */ }
     return best;
+}
+
+/** A video's prepared subtitles, to send to the server (null: none here). */
+export function sharedSubtitles(id: string, target: string): SharedSubtitles | null {
+    const stored = read(id, target);
+    if (!stored || !Object.keys(stored.chunks).length) return null;
+    return { duration: stored.duration, language: stored.language, offset: stored.offset ?? 0, chunks: stored.chunks };
+}
+
+/** Which stretches (and time shift) a copy has: equal for equal content. */
+export const subtitleSignature = (shared: SharedSubtitles | null) =>
+    shared ? `${Object.keys(shared.chunks).sort().join(",")}|${shared.offset}` : "";
+
+/** Takes over the stretches another computer prepared; what is here already stays as it is. */
+export function mergeSharedSubtitles(id: string, target: string, remote: SharedSubtitles) {
+    const local = read(id, target);
+    const merged: Stored = {
+        id,
+        target,
+        language: local?.language || remote.language,
+        duration: Math.max(local?.duration ?? 0, remote.duration),
+        chunks: { ...remote.chunks, ...local?.chunks },
+        offset: local ? local.offset ?? 0 : remote.offset,
+        at: Date.now(),
+    };
+    write(merged);
+    emit(id, target);
+}
+
+/** The videos and languages with prepared subtitles here. */
+export function preparedVideos(): { id: string; target: string }[] {
+    const found: { id: string; target: string }[] = [];
+    try {
+        for (const name of Object.keys(localStorage)) {
+            if (!name.startsWith(PREFIX)) continue;
+            const [id, target] = name.slice(PREFIX.length).split(":");
+            if (id && target) found.push({ id, target });
+        }
+    } catch { /* none then */ }
+    return found;
 }
 
 /** Removes a video's prepared subtitles (when it is deleted from the history). */
