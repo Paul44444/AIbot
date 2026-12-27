@@ -138,9 +138,9 @@ export function vocabulary(id: string): VocabWord[] {
 export function addVocab(id: string, word: VocabWord) {
     const key = wordId(id, word.word);
     const before = load().get(key);
-    if (before && "kind" in before && before.kind === "word" && word.at >= before.data.at) return;
-    const data = before && "kind" in before && before.kind === "word" ? { ...before.data, at: word.at, line: word.line } : word;
-    change([{ id: key, updatedAt: nextChange(key), kind: "word", video: id, data }]);
+    // Saved already: it keeps the place where it was first clicked.
+    if (before && "kind" in before && before.kind === "word") return;
+    change([{ id: key, updatedAt: nextChange(key), kind: "word", video: id, data: word }]);
 }
 
 export function removeVocab(id: string, word: string) {

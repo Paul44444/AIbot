@@ -396,7 +396,7 @@ export default function WatchAlong({
 
     // All lines, to scroll back through and jump to.
     const [showAll, setShowAll] = useState(false);
-    // The words picked from this video's subtitles, with where they first come up.
+    // The words picked from this video's subtitles, with where they were clicked.
     const [vocab, setVocab] = useState<VocabWord[]>(() => vocabulary(videoId));
     // At the side: the vocabulary or the transcript, whichever was in front last time (until switched by hand).
     const [showVocab, setShowVocabState] = useState(() => {
@@ -413,15 +413,13 @@ export default function WatchAlong({
     }, [videoId]);
     const saved = new Set(vocab.map((entry) => entry.word));
     const pick = (lineAt: number, lineText: string) => (word: string, info: WordInfo | undefined) => {
-        // Where it first comes up in the subtitles (else where it was clicked).
-        const first = allLines.find((line) => simplified(line.text).includes(word));
-        const earlier = first && first.start < lineAt;
+        // The place where it was clicked: there the word is in the context the user wanted to remember.
         addVocab(videoId, {
             word,
             pronunciation: info?.pronunciation ?? "",
             translation: info?.translation ?? "",
-            at: earlier ? first.start : lineAt,
-            line: earlier ? simplified(first.text) : lineText,
+            at: lineAt,
+            line: lineText,
             addedAt: Date.now(),
         });
     };
@@ -679,13 +677,13 @@ function VocabPanel({ open, onOpen, vocab, videoTitle, onSeek, onRemove }: {
 }) {
     const rect = useTranscriptRect();
     const list = vocab.length === 0
-        ? <p className="watchVocabEmpty">Click a word in the subtitles to add it here. Click a word here to jump to where it first comes up.</p>
+        ? <p className="watchVocabEmpty">Click a word in the subtitles to add it here. Click a word here to jump back to where you picked it.</p>
         : (
             <ol className="watchVocab">
                 {vocab.map((entry) => (
                     <li key={entry.word}>
                         <button type="button" className="watchVocabJump" onClick={() => onSeek(Math.max(0, entry.at - 0.3))}
-                            title={`Jump to where it first comes up: ${entry.line}`}>
+                            title={`Jump back to where you picked it: ${entry.line}`}>
                             <span className="watchAllTime">{formatClock(entry.at)}</span>
                             <span className="watchVocabText">
                                 <span><strong>{entry.word}</strong>{entry.pronunciation && <span className="watchVocabSay">{entry.pronunciation}</span>}</span>
