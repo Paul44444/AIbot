@@ -90,6 +90,9 @@ function VideoCard({ video, compact = false, onOpen }: { video: VideoSummary; co
     );
 }
 
+/** Episodes watched on Netflix with the AIbot extension (extension/): "nf-<Netflix id>". */
+const NETFLIX_PREFIX = "nf-";
+
 /** Most of its subtitles ready: marked in the history (ready to practise without waiting). */
 const MOSTLY_PREPARED = 0.5;
 
@@ -101,27 +104,31 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
     return (
         <ol className="ytHistory">
             {entries.map((entry) => {
-                const share = Math.max(preparedShare(entry.id), entry.prepared ?? 0);
+                const netflix = entry.id.startsWith(NETFLIX_PREFIX);
+                const share = netflix ? 0 : Math.max(preparedShare(entry.id), entry.prepared ?? 0);
                 const words = vocabulary(entry.id).length;
                 const percent = Math.round(share * 100);
                 return (
-                    <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : undefined}>
-                        <button type="button" className="ytHistoryOpen" onClick={() => onOpen(entry.id)}
-                            title={`${entry.title} · ${entry.channelTitle}\nLast watched ${new Date(entry.watchedAt).toLocaleString()}`}>
+                    <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : netflix ? "isNetflix" : undefined}>
+                        <button type="button" className="ytHistoryOpen"
+                            onClick={() => netflix ? window.open(`https://www.netflix.com/watch/${entry.id.slice(NETFLIX_PREFIX.length)}`, "_blank", "noopener") : onOpen(entry.id)}
+                            title={`${entry.title} · ${entry.channelTitle}\nLast watched ${new Date(entry.watchedAt).toLocaleString()}${netflix ? "\nOpens on Netflix (with the AIbot extension)" : ""}`}>
                             <span className="ytThumb">
-                                <img src={entry.thumbnail} alt="" loading="lazy" />
+                                {netflix ? <span className="ytNetflixThumb" aria-hidden="true">N</span> : <img src={entry.thumbnail} alt="" loading="lazy" />}
                                 {entry.duration > 0 && <span className="ytDuration">{formatTime(entry.duration)}</span>}
                                 {words > 0 && <span className="ytHistoryWords">{words} word{words > 1 ? "s" : ""}</span>}
-                                <span className="ytHistoryBar" title={`Subtitles prepared for ${percent}% of the video`}>
-                                    <span style={{ width: `${percent}%` }} />
-                                </span>
+                                {!netflix && (
+                                    <span className="ytHistoryBar" title={`Subtitles prepared for ${percent}% of the video`}>
+                                        <span style={{ width: `${percent}%` }} />
+                                    </span>
+                                )}
                             </span>
                             <span className="ytCardText">
                                 <strong>{entry.title}</strong>
                                 <small className="ytHistoryWhen">
                                     First watched {new Date(entry.firstWatchedAt ?? entry.watchedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
                                 </small>
-                                <small>{percent > 0 ? `Subtitles ${percent}%` : "No subtitles yet"}</small>
+                                <small>{netflix ? "Netflix" : percent > 0 ? `Subtitles ${percent}%` : "No subtitles yet"}</small>
                             </span>
                         </button>
                         <button
@@ -512,6 +519,11 @@ export default function YouTubePanel({
                             <>
                                 <h2>Watched lately</h2>
                                 <VideoHistory onOpen={(id) => openVideo(id)} />
+                                <p className="ytNetflixHint">
+                                    Netflix too: <a href="/aibot-netflix.zip" download>the AIbot extension for Chrome</a> shows Chinese subtitles
+                                    with pinyin and hover translations on netflix.com; the words you pick there appear here.
+                                    (Unzip, open chrome://extensions, turn on developer mode, “Load unpacked”, choose the folder.)
+                                </p>
                             </>
                         ) : (
                             <>

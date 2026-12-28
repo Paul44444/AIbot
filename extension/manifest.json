@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "AIbot für Netflix",
+  "version": "0.1.0",
+  "description": "Chinesisch lernen mit Netflix: Untertitel mit Pinyin und Übersetzung beim Überfahren, Vokabelliste im Abgleich mit dem AIbot.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://www.netflix.com/*",
+    "https://aibot1-red.vercel.app/*",
+    "https://*.nflxvideo.net/*",
+    "https://*.nflxso.net/*",
+    "https://*.nflxext.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://www.netflix.com/*"], "js": ["hook.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["https://www.netflix.com/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": { "default_title": "AIbot für Netflix", "default_popup": "options.html" },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}

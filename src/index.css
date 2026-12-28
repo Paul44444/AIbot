@@ -3657,6 +3657,10 @@ button.workDue:hover { background: rgba(255, 255, 255, 0.1); }
 .ytHistory { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .ytHistory li { position: relative; padding: 5px; border: 2px solid transparent; border-radius: 12px; }
 .ytHistory li.isPrepared { border-color: rgba(63, 191, 111, 0.7); background: rgba(63, 191, 111, 0.08); }
+.ytHistory li.isNetflix { border-color: rgba(229, 9, 20, 0.45); }
+.ytNetflixThumb { display: grid; place-items: center; width: 100%; height: 100%; background: linear-gradient(135deg, #1a1a1a, #3a0a0d); color: #e50914; font: 800 44px/1 Georgia, serif; }
+.ytNetflixHint { margin: 18px 2px 4px; font-size: 13px; color: #8a8f99; line-height: 1.5; }
+.ytNetflixHint a { color: #e50914; font-weight: 600; }
 .ytHistoryOpen {
     display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 0; border: 0; color: white; background: none;
     font: inherit; text-align: left; cursor: pointer;

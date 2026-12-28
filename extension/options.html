@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>AIbot für Netflix</title>
+<style>
+  body { margin: 0; padding: 18px 20px; min-width: 340px; font: 14px/1.45 system-ui, sans-serif; background: #141414; color: #eee; }
+  h1 { font-size: 17px; margin: 0 0 4px; } h1 span { color: #e50914; }
+  p { color: #aaa; margin: 0 0 14px; font-size: 13px; }
+  label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  label.check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+  select, input[type=password] { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid #444; background: #222; color: #eee; font: inherit; }
+  small { display: block; color: #888; margin-top: 4px; }
+  .row { display: flex; gap: 8px; } .row input { flex: 1; }
+  button { padding: 7px 12px; border-radius: 8px; border: 0; background: #e50914; color: #fff; font: 600 13px system-ui; cursor: pointer; }
+  #state { margin-top: 6px; font-size: 13px; }
+  .keys { margin-top: 16px; padding-top: 12px; border-top: 1px solid #333; color: #aaa; font-size: 13px; }
+  kbd { background: #2a2a2a; border: 1px solid #444; border-radius: 4px; padding: 0 5px; }
+</style>
+</head>
+<body>
+<h1><span>AIbot</span> für Netflix</h1>
+<p>Öffne eine Serie mit chinesischen Untertiteln auf netflix.com.</p>
+<label class="check"><input type="checkbox" id="enabled"> Eingeschaltet</label>
+<label for="translation">Übersetzung (zweite Zeile)</label>
+<select id="translation"><option value="German">Deutsch</option><option value="English">Englisch</option></select>
+<label class="check"><input type="checkbox" id="pinyin"> Pinyin über den Zeichen</label>
+<label class="check"><input type="checkbox" id="autoPause"> Nach jeder Zeile anhalten</label>
+<label for="password">AIbot-Passwort (für den Abgleich der Vokabeln)</label>
+<div class="row"><input type="password" id="password" autocomplete="off" placeholder="das Passwort aus dem AIbot"><button id="save" type="button">Speichern</button></div>
+<small>Wird nur in diesem Browser gespeichert. Ohne Passwort bleibt die Vokabelliste nur hier.</small>
+<div id="state"></div>
+<div class="keys"><kbd>←</kbd> <kbd>→</kbd> vorige / nächste Zeile · <kbd>V</kbd> Vokabelliste · Maus auf ein Wort: Übersetzung · Klick: merken</div>
+<script src="options.js"></script>
+</body>
+</html>
