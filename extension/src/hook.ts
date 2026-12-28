@@ -30,22 +30,32 @@ JSON.stringify = function (value: unknown, ...rest: unknown[]) {
     return (originalStringify as (...args: unknown[]) => string).call(JSON, value, ...rest);
 } as typeof JSON.stringify;
 
+function urlOf(download: Record<string, any>): string | null {
+    const url = download?.urls?.[0]?.url
+        ?? (download?.downloadUrls && Object.values(download.downloadUrls)[0])
+        ?? download?.url;
+    return typeof url === "string" && url.startsWith("http") ? url : null;
+}
+
+/** The track's file: WebVTT if offered, else one of the TTML kinds (dfxp, imsc, simplesdh). */
 function trackUrl(track: Record<string, any>): { url: string; format: "vtt" | "ttml" } | null {
-    for (const profile of FALLBACK_PROFILES) {
-        const download = track.ttDownloadables?.[profile];
-        if (!download) continue;
-        const url = download.urls?.[0]?.url
-            ?? (download.downloadUrls && Object.values(download.downloadUrls)[0])
-            ?? download.url;
-        if (typeof url === "string" && url.startsWith("http")) return { url, format: profile.startsWith("webvtt") ? "vtt" : "ttml" };
+    const downloads = (track.ttDownloadables ?? {}) as Record<string, Record<string, any>>;
+    const profiles = [...FALLBACK_PROFILES, ...Object.keys(downloads).filter((profile) => !FALLBACK_PROFILES.includes(profile))];
+    for (const profile of profiles) {
+        if (!downloads[profile] || /image|bitmap|nflx-cmisc/i.test(profile)) continue;
+        const url = urlOf(downloads[profile]);
+        if (url) return { url, format: /webvtt|vtt/i.test(profile) ? "vtt" : "ttml" };
     }
     return null;
 }
 
-function announce(result: Record<string, any>) {
-    const movieId = String(result.movieId ?? result.viewableId ?? "");
+/** Tracks seen so far, told again when the extension's page script starts later than Netflix asked for them. */
+const known = new Map<string, Track[]>();
+
+function announce(result: Record<string, any>, list: Record<string, any>[]) {
+    const movieId = String(result.movieId ?? result.viewableId ?? result.id ?? "");
     const tracks: Track[] = [];
-    for (const track of result.timedtexttracks as Record<string, any>[]) {
+    for (const track of list) {
         if (!track || track.isNoneTrack) continue;
         const found = trackUrl(track);
         if (!found) continue;
@@ -57,22 +67,57 @@ function announce(result: Record<string, any>) {
             ...found,
         });
     }
-    if (!movieId || !tracks.length) return;
-    known.set(movieId, tracks);
-    window.postMessage({ source: SOURCE, type: "tracks", movieId, tracks }, location.origin);
+    if (!tracks.length) return;
+    const id = movieId || "latest";
+    if (known.get(id)?.length === tracks.length && known.get(id)?.[0]?.url === tracks[0].url) return;
+    known.set(id, tracks);
+    console.info(`[AIbot] Untertitel gefunden (${id}):`, tracks.map((track) => track.language).join(", "));
+    window.postMessage({ source: SOURCE, type: "tracks", movieId: id, tracks }, location.origin);
 }
 
-/** Tracks seen so far, told again when the extension's page script starts later than Netflix asked for them. */
-const known = new Map<string, Track[]>();
+/** Looks for a list of subtitle tracks in what Netflix received (a few levels deep: its answers vary in shape). */
+function inspect(value: unknown, depth = 0) {
+    if (!value || typeof value !== "object" || depth > 3) return;
+    const object = value as Record<string, any>;
+    const list = object.timedtexttracks ?? object.timedTextTracks;
+    if (Array.isArray(list)) { announce(object, list); return; }
+    if (Array.isArray(object)) { for (const item of object.slice(0, 5)) inspect(item, depth + 1); return; }
+    for (const key of ["result", "results", "data", "manifest", "payload"]) if (object[key]) inspect(object[key], depth + 1);
+}
+
+const looksLikeManifest = (text: string) => text.length > 200 && (text.includes("timedtexttracks") || text.includes("timedTextTracks"));
 
 JSON.parse = function (text: string, reviver?: (this: unknown, key: string, value: unknown) => unknown) {
     const value = originalParse.call(JSON, text, reviver);
-    try {
-        const result = value?.result ?? value;
-        if (result && typeof result === "object" && Array.isArray(result.timedtexttracks)) announce(result);
-    } catch { /* never in Netflix's way */ }
+    try { if (typeof text === "string" && looksLikeManifest(text)) inspect(value); } catch { /* never in Netflix's way */ }
     return value;
 } as typeof JSON.parse;
+
+// Answers read with response.json() or by XMLHttpRequest don't pass through JSON.parse.
+const originalJson = Response.prototype.json;
+Response.prototype.json = async function (this: Response) {
+    const value = await originalJson.call(this);
+    try { if (/manifest|playapi|cadmium/i.test(this.url)) inspect(value); } catch { /* never in Netflix's way */ }
+    return value;
+};
+const originalOpen = XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: unknown[]) {
+    const url = String(args[1] ?? "");
+    if (/manifest|playapi|cadmium/i.test(url)) {
+        this.addEventListener("load", () => {
+            try {
+                if (this.responseType === "json") inspect(this.response);
+                else if (this.responseType === "" || this.responseType === "text") {
+                    if (looksLikeManifest(this.responseText)) inspect(originalParse.call(JSON, this.responseText));
+                } else if (this.responseType === "arraybuffer" && this.response) {
+                    const text = new TextDecoder().decode(this.response as ArrayBuffer);
+                    if (looksLikeManifest(text)) inspect(originalParse.call(JSON, text));
+                }
+            } catch { /* never in Netflix's way */ }
+        });
+    }
+    return (originalOpen as (...args: unknown[]) => void).apply(this, args);
+} as typeof XMLHttpRequest.prototype.open;
 
 function player() {
     const api = (window as any).netflix?.appContext?.state?.playerApp?.getAPI?.()?.videoPlayer;

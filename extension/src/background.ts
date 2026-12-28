@@ -9,6 +9,7 @@ type Request =
     | { type: "fetchText"; url: string }
     | { type: "dictionary"; shard: string }
     | { type: "wordInfo"; word: string; context: string }
+    | { type: "translateLine"; line: string; target: string }
     | { type: "sync" }
     | { type: "openOptions" };
 
@@ -85,6 +86,15 @@ chrome.runtime.onMessage.addListener((request: Request, _sender, reply) => {
             });
             if (!response.ok) throw new Error(`Word lookup: HTTP ${response.status}`);
             return { info: await response.json() };
+        }
+        if (request.type === "translateLine") {
+            const response = await fetch(`${AIBOT}/api/word-info`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ translate: request.line.slice(0, 300), target: request.target }),
+            });
+            if (!response.ok) throw new Error(`Translation: HTTP ${response.status}`);
+            return await response.json();
         }
         if (request.type === "sync") return await syncSoon();
         if (request.type === "openOptions") { await chrome.runtime.openOptionsPage(); return { ok: true }; }

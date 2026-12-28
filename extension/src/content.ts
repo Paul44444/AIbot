@@ -316,8 +316,12 @@ async function loadCues(track: Track) {
     return track.format === "vtt" ? parseVtt(text) : parseTtml(text);
 }
 
+/** Tracks Netflix announced under another id (or none): taken if they came while this episode is open. */
+let latest: { tracks: Track[]; at: number } | null = null;
+let enteredAt = 0;
+
 async function chooseTracks() {
-    const tracks = tracksByMovie.get(movieId);
+    const tracks = tracksByMovie.get(movieId) ?? (latest && latest.at >= enteredAt - 15_000 ? latest.tracks : undefined);
     if (!tracks) return;
     const wanted = `${movieId}:${settings.translation}`;
     if (loadingFor === wanted) return;
@@ -331,7 +335,6 @@ async function chooseTracks() {
         translation = otherCues;
         trackInfo = zh ? `${zh.label}${other ? ` + ${other.label}` : ""}` : "";
         setStatus(zh ? "" : "Diese Folge hat keine chinesischen Untertitel.");
-        document.documentElement.classList.toggle("aibotHidesNetflixSubtitles", chinese.length > 0);
         void loadDictionaryFor(chinese.slice(0, 60).map((cue) => cue.text).join(""));
     } catch (error) {
         loadingFor = "";
@@ -344,7 +347,8 @@ window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== SOURCE || event.data.type !== "tracks") return;
     const tracks = (event.data.tracks as Track[]).filter((track) => typeof track.url === "string");
     tracksByMovie.set(String(event.data.movieId), tracks);
-    if (String(event.data.movieId) === movieId) { loadingFor = ""; void chooseTracks(); }
+    latest = { tracks, at: Date.now() };
+    if (String(event.data.movieId) === movieId || !tracksByMovie.has(movieId)) { loadingFor = ""; void chooseTracks(); }
 });
 
 /** When the tracks could not be read: the line Netflix shows (with Chinese chosen in Netflix's menu). */
@@ -506,6 +510,8 @@ function renderLine(cue: Cue) {
 
 function render(force = false) {
     place();
+    // Netflix's own line stays hidden while ours is on (without the tracks, ours is read from it).
+    document.documentElement.classList.toggle("aibotHidesNetflixSubtitles", settings.enabled && location.pathname.startsWith("/watch"));
     const video = currentVideo();
     if (!video || !settings.enabled || !location.pathname.startsWith("/watch")) { lineBox.style.display = "none"; return; }
     const time = video.currentTime;
@@ -525,7 +531,9 @@ function render(force = false) {
         if (text !== currentCue?.text) fallbackStart = Math.max(0, time - 0.3);
         cue = text ? { start: fallbackStart, end: time + 1, text } : null;
     }
-    const translated = cue && translation.length ? cueAt(translation, (cue.start + Math.min(cue.end, cue.start + 2)) / 2).cue?.text ?? cueAt(translation, time).cue?.text ?? "" : "";
+    const translated = !cue ? "" : translation.length
+        ? cueAt(translation, (cue.start + Math.min(cue.end, cue.start + 2)) / 2).cue?.text ?? cueAt(translation, time).cue?.text ?? ""
+        : translatedByAi(cue.text);
     const key = `${cue?.start}|${cue?.text}|${translated}`;
     currentCue = cue;
     if (!force && key === shownKey) return;
@@ -540,6 +548,19 @@ function render(force = false) {
     if (Array.from(cue.text).some((char) => shardOf(char) && !shards.has(shardOf(char)!))) {
         void loadDictionaryFor(cue.text).then(() => { if (shownKey === key) render(true); });
     }
+}
+
+/** Without a translation track (only the line Netflix shows is known): the line translated by the AI, once each. */
+const aiLines = new Map<string, string | null>();
+function translatedByAi(line: string): string {
+    const key = `${settings.translation}\n${line}`;
+    if (aiLines.has(key)) return aiLines.get(key) ?? "";
+    aiLines.set(key, null);
+    if (aiLines.size > 800) aiLines.delete(aiLines.keys().next().value!);
+    void ask<{ translation: string }>({ type: "translateLine", line, target: settings.translation })
+        .then(({ translation: text }) => { aiLines.set(key, text); if (currentCue?.text === line) render(true); })
+        .catch(() => aiLines.delete(key));
+    return "";
 }
 
 /* ---------- hover and click on words ---------- */
@@ -723,6 +744,7 @@ function follow() {
     const id = match?.[1] ?? "";
     if (id !== movieId) {
         movieId = id;
+        enteredAt = Date.now();
         chinese = [];
         translation = [];
         trackInfo = "";
@@ -730,7 +752,6 @@ function follow() {
         currentCue = null;
         shownKey = "";
         pausedAtLine = -1;
-        document.documentElement.classList.remove("aibotHidesNetflixSubtitles");
         setStatus(id && !tracksByMovie.has(id) ? "Warte auf die Untertitel … (falls nichts kommt: Seite neu laden)" : "");
         if (id) {
             void chooseTracks();
