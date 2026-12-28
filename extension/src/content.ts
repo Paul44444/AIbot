@@ -359,6 +359,9 @@ function shownLine(): string {
 
 /* ---------- the overlay ---------- */
 
+/** The vocabulary list's width: the film makes room for it (Netflix's player gets narrower). */
+const PANEL_WIDTH = 360;
+
 const host = document.createElement("div");
 host.id = "aibot-netflix";
 const shadow = host.attachShadow({ mode: "open" });
@@ -386,14 +389,19 @@ shadow.innerHTML = `
   .toggle { position: fixed; top: 84px; right: 18px; z-index: 2147483001; display: flex; gap: 6px; align-items: center;
     padding: 8px 12px; border-radius: 999px; border: 1px solid #ffffff33; background: rgba(20,20,20,.7); color: #fff;
     font: 600 14px system-ui, sans-serif; cursor: pointer; opacity: .55; transition: opacity .2s; }
-  .toggle:hover, .toggle.open { opacity: 1; }
+  .toggle:hover { opacity: 1; }
+  .toggle.open { display: none; }
   .toggle .count { background: #e50914; border-radius: 999px; padding: 0 7px; font-size: 12px; }
-  .panel { position: fixed; top: 130px; right: 18px; bottom: 120px; width: min(360px, 40vw); z-index: 2147483001; display: none;
-    flex-direction: column; border-radius: 16px; background: rgba(16,16,16,.93); color: #eee; border: 1px solid #ffffff22;
-    font: 14px/1.4 system-ui, sans-serif; box-shadow: 0 10px 40px #000c; overflow: hidden; }
+  .panel { position: fixed; top: 0; right: 0; bottom: 0; width: ${PANEL_WIDTH}px; z-index: 2147483001; display: none;
+    flex-direction: column; background: #141414; color: #eee; border-left: 1px solid #ffffff22;
+    font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  .line.narrow { left: calc((100vw - ${PANEL_WIDTH}px) / 2); max-width: calc(100vw - ${PANEL_WIDTH + 40}px); }
+  .head { position: relative; }
+  .close { position: absolute; top: 8px; right: 8px; border: 0; background: none; color: #aaa; font-size: 22px; cursor: pointer; line-height: 1; }
+  .close:hover { color: #fff; }
   .panel.open { display: flex; }
   .head { padding: 12px 14px 8px; border-bottom: 1px solid #ffffff1a; }
-  .head h3 { margin: 0 0 6px; font-size: 15px; }
+  .head h3 { margin: 0 28px 6px 0; font-size: 15px; }
   .tabs { display: flex; gap: 6px; }
   .tabs button, .foot button { border: 1px solid #ffffff2a; background: transparent; color: #ccc; border-radius: 999px;
     padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
@@ -423,7 +431,7 @@ shadow.innerHTML = `
 <div class="line" part="line"><div class="zh"></div><span class="tr"></span></div>
 <button class="toggle" type="button" title="Vokabelliste (Taste V)">📖 Vokabeln <span class="count">0</span></button>
 <aside class="panel">
-  <div class="head"><h3></h3><div class="tabs"><button type="button" data-tab="episode" class="on">Diese Folge</button><button type="button" data-tab="all">Alle Netflix-Wörter</button></div></div>
+  <div class="head"><button type="button" class="close" title="Schließen (Taste V)">×</button><h3></h3><div class="tabs"><button type="button" data-tab="episode" class="on">Diese Folge</button><button type="button" data-tab="all">Alle Netflix-Wörter</button></div></div>
   <ol></ol>
   <div class="foot"><span class="sync"></span><button type="button" class="settings">Einstellungen</button></div>
 </aside>
@@ -670,8 +678,37 @@ function formatTime(seconds: number) {
 function setPanel(open: boolean) {
     panel.classList.toggle("open", open);
     toggle.classList.toggle("open", open);
+    lineBox.classList.toggle("narrow", open);
+    squeeze();
     renderVocab();
+    // Words picked on another computer: asked for when the list is opened.
+    if (open) void ask({ type: "sync" }).catch(() => {});
 }
+
+/**
+ * With the list open, Netflix's player is made narrower so the list sits beside the film, not over it: every element
+ * around the video that spans the screen gets the screen's width less the list's (the fullscreen element itself keeps
+ * the whole screen; what is inside it makes room). Done again every second, as Netflix redraws its player.
+ */
+const squeezed = new Set<HTMLElement>();
+function squeeze() {
+    for (const element of squeezed) { element.style.removeProperty("width"); element.style.removeProperty("max-width"); }
+    squeezed.clear();
+    const video = currentVideo();
+    if (!panel.classList.contains("open") || !video || !location.pathname.startsWith("/watch")) return;
+    const full = document.fullscreenElement;
+    const wide: HTMLElement[] = [];
+    for (let element: HTMLElement | null = video; element && element !== document.body && element !== document.documentElement && element !== full; element = element.parentElement) {
+        if (element.getBoundingClientRect().width >= window.innerWidth * 0.9) wide.push(element);
+    }
+    for (const element of wide) {
+        element.style.setProperty("width", `calc(100vw - ${PANEL_WIDTH}px)`, "important");
+        element.style.setProperty("max-width", `calc(100vw - ${PANEL_WIDTH}px)`, "important");
+        squeezed.add(element);
+    }
+}
+window.addEventListener("resize", () => squeeze());
+document.addEventListener("fullscreenchange", () => setTimeout(squeeze, 100));
 
 function renderVocab() {
     const words = movieId ? vocabulary(netflixVideo(movieId)) : [];
@@ -732,6 +769,7 @@ function renderVocab() {
 }
 
 toggle.addEventListener("click", () => setPanel(!panel.classList.contains("open")));
+$<HTMLButtonElement>(".close").addEventListener("click", () => setPanel(false));
 for (const button of shadow.querySelectorAll<HTMLButtonElement>(".tabs button")) {
     button.addEventListener("click", () => { tab = button.dataset.tab as typeof tab; renderVocab(); });
 }
@@ -760,6 +798,7 @@ function follow() {
         renderVocab();
     }
     if (movieId && currentVideo() && !currentVideo()!.paused) rememberEpisode();
+    if (panel.classList.contains("open")) squeeze();
     if (movieId && !chinese.length && !tracksByMovie.has(movieId) && shownLine()) setStatus("");
     toggle.title = `Vokabelliste (Taste V)${trackInfo ? ` · Untertitel: ${trackInfo}` : ""}`;
 }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AIbot für Netflix",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Chinesisch lernen mit Netflix: Untertitel mit Pinyin und Übersetzung beim Überfahren, Vokabelliste im Abgleich mit dem AIbot.",
   "permissions": ["storage"],
   "host_permissions": [
