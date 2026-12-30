@@ -18,9 +18,13 @@ posthog.init(
 // ?eval opens the validation page for patient mode instead of the app.
 const EvalPage = lazy(() => import('./components/EvalPage.tsx'))
 const evalPage = new URLSearchParams(location.search).has('eval')
+// ?oxford: Oxford's professors by research theme (a page of its own, not part of the app).
+const OxfordPage = lazy(() => import('./components/OxfordPage.tsx'))
+const oxfordPage = new URLSearchParams(location.search).has('oxford')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {evalPage ? <Suspense fallback={null}><EvalPage /></Suspense> : <App />}
+    {evalPage ? <Suspense fallback={null}><EvalPage /></Suspense>
+      : oxfordPage ? <Suspense fallback={null}><OxfordPage /></Suspense> : <App />}
   </StrictMode>,
 )

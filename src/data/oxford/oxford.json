@@ -1,0 +1,2331 @@
+{
+ "source": "https://www.physics.ox.ac.uk/our-people",
+ "collected": "2026-12-30",
+ "divisions": [
+  {
+   "name": "Mathematical, Physical and Life Sciences",
+   "departments": [
+    {
+     "id": "physics",
+     "name": "Physik",
+     "nameEn": "Department of Physics",
+     "themes": [
+      {
+       "id": "Accelerator physics",
+       "name": "Beschleunigerphysik"
+      },
+      {
+       "id": "Astronomy and astrophysics",
+       "name": "Astronomie & Astrophysik"
+      },
+      {
+       "id": "Biological physics",
+       "name": "Biophysik"
+      },
+      {
+       "id": "Climate physics",
+       "name": "Klimaphysik"
+      },
+      {
+       "id": "Fields, strings, and quantum dynamics",
+       "name": "Felder, Strings & Quantendynamik"
+      },
+      {
+       "id": "Fundamental particles and interactions",
+       "name": "Elementarteilchen & Wechselwirkungen"
+      },
+      {
+       "id": "Instrumentation",
+       "name": "Instrumentierung"
+      },
+      {
+       "id": "Lasers and high energy density science",
+       "name": "Laser & hohe Energiedichten"
+      },
+      {
+       "id": "Particle astrophysics & cosmology",
+       "name": "Teilchenastrophysik & Kosmologie"
+      },
+      {
+       "id": "Photovoltaics and nanoscience",
+       "name": "Photovoltaik & Nanowissenschaft"
+      },
+      {
+       "id": "Planetary exploration",
+       "name": "Planetenforschung"
+      },
+      {
+       "id": "Plasma physics",
+       "name": "Plasmaphysik"
+      },
+      {
+       "id": "Quantum information and computation",
+       "name": "Quanteninformation & Quantencomputer"
+      },
+      {
+       "id": "Quantum materials",
+       "name": "Quantenmaterialien"
+      },
+      {
+       "id": "Quantum optics & ultra-cold matter",
+       "name": "Quantenoptik & ultrakalte Materie"
+      }
+     ],
+     "people": [
+      {
+       "id": "aigrain",
+       "name": "Suzanne Aigrain",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Suzanne.jpg?itok=4ZrcSNci",
+       "url": "https://www.physics.ox.ac.uk/our-people/aigrain",
+       "bio": "Suzanne Aigrain is a Professor of Astrophysics at Oxford University and a Fellow of All Souls College. Prior to this she was a Lecturer at the University of Exeter, having been a PPARC Postdoctoral Fellow at the Institute of Astronomy in Cambridge.",
+       "interests": [
+        "exoplanets",
+        "stellar activity",
+        "data analysis"
+       ]
+      },
+      {
+       "id": "allenm",
+       "name": "Myles Allen",
+       "title": "Statutory Professor",
+       "rank": "professor",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/myles-allen.jpg?itok=tGOZwrVB",
+       "url": "https://www.physics.ox.ac.uk/our-people/allenm",
+       "bio": "Myles Allen is Head of Atmospheric, Oceanic and Planetary Physics in the Department of Physics, University of Oxford, and Professor of Geosystem Science in the School of Geography and the Environment. His research focuses on how human and natural influences on climate contribute to climate change and risks of extreme weather.",
+       "interests": []
+      },
+      {
+       "id": "alonso",
+       "name": "David Alonso",
+       "title": "Associate Professor of Cosmology",
+       "rank": "associate",
+       "themes": [
+        "Particle astrophysics & cosmology"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/alonso",
+       "bio": "I do research in cosmology, where I am mostly interested in extracting information about fundamental physics from large astronomical datasets on different wavelengths.",
+       "interests": [
+        "Cosmology, Astrophysics"
+       ]
+      },
+      {
+       "id": "ardavan",
+       "name": "Arzhang Ardavan",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/arzhang-small-2015.png?itok=RoSUpCC7",
+       "url": "https://www.physics.ox.ac.uk/our-people/ardavan",
+       "bio": "I study quantum phenomena in condensed matter ranging from strongly-correlated electron systems to molecular magnets, using techniques including electronic and thermal transport and spin resonance.",
+       "interests": [
+        "Condensed matter physics"
+       ]
+      },
+      {
+       "id": "balbus",
+       "name": "Steven Balbus",
+       "title": "Emeritus Savilian Professor",
+       "rank": "emeritus",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/StevenBalbus_1.jpg?itok=PH7-UphP",
+       "url": "https://www.physics.ox.ac.uk/our-people/balbus",
+       "bio": "Before coming to Oxford, Prof. Balbus had been Professeur des Universités in the Physics Department of the Ecole Normale Supérieure de Paris for nine years. He was educated at the Massachusetts Institute of Technology, where he took BS degrees in both mathematics and physics, and the University of California at Berkeley, where he obtained his PhD in theoretical astrophysics.",
+       "interests": [
+        "Black holes, Accretion, Theoretical Astrophysics"
+       ]
+      },
+      {
+       "id": "barnesm",
+       "name": "Michael Barnes",
+       "title": "Professor in Theoretical Physics",
+       "rank": "professor",
+       "themes": [
+        "Plasma physics"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/barnesm",
+       "bio": "Michael Barnes is a Professor based in the Rudolf Peierls Centre for Theoretical Physics and a Tutorial Fellow in Physics at University College. He received his B.S. in Physics and Mathematics from the University of Arkansas in 2003 and his Ph.D. in Physics from the University of Maryland in 2008. He then went on to hold an Oxford-Culham Fusion Research Fellowship at the University of Oxford and a U.S.",
+       "interests": [
+        "Plasma physics",
+        "Magnetic confinement fusion",
+        "Kinetic theory"
+       ]
+      },
+      {
+       "id": "barra",
+       "name": "Alan Barr",
+       "title": "Professor of Particle Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions",
+        "Instrumentation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/profile_0.png?itok=HEdJO2fJ",
+       "url": "https://www.physics.ox.ac.uk/our-people/barra",
+       "bio": "I have been involved in the ATLAS experiment at the Large Hadron Collider (LHC) since 1999, when that experiment was still in the R&D phase. Part of my research has been development, assembly and operation of the precision semiconductor strip detectors. These micron-precision devices reconstruct tracks from particles produced in the very high energy collisions at the LHC, taking 40 million snapshots per second.",
+       "interests": [
+        "Physics at colliders",
+        "Dark Matter",
+        "Supersymmetry",
+        "Higgs physics",
+        "Standard model physics",
+        "Quantum foundations at high energies"
+       ]
+      },
+      {
+       "id": "barr",
+       "name": "Giles Barr",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/barr",
+       "bio": "",
+       "interests": []
+      },
+      {
+       "id": "bellt",
+       "name": "Tony Bell",
+       "title": "Academic Visitor",
+       "rank": "emeritus",
+       "themes": [
+        "Particle astrophysics & cosmology",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/tony-bell.jpg?itok=U63VAsmR",
+       "url": "https://www.physics.ox.ac.uk/our-people/bellt",
+       "bio": "Astrophysical plasmas Cosmic rays are high energy particles, mostly protons, arriving at the Earth and detected in many places in the Universe. Blast waves launched by supernova explosions (Cassiopeia A is a good example) are probably the main source of cosmic rays in our Milky Way Galaxy, reaching energies up to a few PeV.",
+       "interests": [
+        "Astrophysical plasmas",
+        "Laser-produced plasmas"
+       ]
+      },
+      {
+       "id": "berryr",
+       "name": "Richard Berry",
+       "title": "Professor of Biological Physics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/_DSC5344%20-%20Copy.jpg?itok=ij7Xrpk0",
+       "url": "https://www.physics.ox.ac.uk/our-people/berryr",
+       "bio": "I have been a University Lecturer in Oxford Physics since 2000. My research group works on the physics of the Large Molecular Machines that perform most of the essential processes of life. We currently focus on Rotary Molecular Motors, in particular the Bacterial Flagellar Motor and F 1 F O ATP-synthase. The aim is to try and understand how these living machines work. We use a range of techniques.",
+       "interests": [
+        "Biological Physics",
+        "Molecular Machines",
+        "Single Molecule Biology",
+        "Bacterial Flagella",
+        "ATP synthase"
+       ]
+      },
+      {
+       "id": "biller",
+       "name": "Steve Biller",
+       "title": "Professor of Particle Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions",
+        "Particle astrophysics & cosmology"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/biller",
+       "bio": "Neutrinos are among the most fundamental and most enigmatic particles in Nature. They are produced in basic nuclear reactions, like those that power the Sun, from which there are about a hundred billion passing through your thumbnail every second. Neutrinos interact with matter extremely weakly, which means they pass right through the earth without a care, making them very difficult to detect.",
+       "interests": [
+        "Neutrinos",
+        "Liquid Scintillator",
+        "Fundamental Interactions",
+        "Particle Astrophysics"
+       ]
+      },
+      {
+       "id": "birkby",
+       "name": "Jayne Birkby",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Instrumentation",
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/jlb_books_3_1.jpg?itok=DKu_MO7E",
+       "url": "https://www.physics.ox.ac.uk/our-people/birkby",
+       "bio": "Jayne Birkby is a Professor of Astrophysics at the University of Oxford and a Fellow of Brasenose College. She specialises in Exoplanetary Science. She received her PhD in Astrophysics from the University of Cambridge, and has previously held a postdoctoral scholarship at Leiden University, a NASA Sagan Fellowship at Harvard University and an Assistant Professorship at University of Amsterdam.",
+       "interests": [
+        "Exoplanets",
+        "Exoplanet Atmospheres",
+        "High resolution spectroscopy",
+        "Extremely Large Telescopes",
+        "Low mass stars",
+        "Open Clusters",
+        "Eclipsing binaries",
+        "Young stars"
+       ]
+      },
+      {
+       "id": "blundell",
+       "name": "Katherine Blundell",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/20120628-_DSC2626_2.jpg?itok=7WDcFLfi",
+       "url": "https://www.physics.ox.ac.uk/our-people/blundell",
+       "bio": "Katherine Blundell is a Professor of Astrophysics at Oxford University and a Research Fellow at St John's College. Prior to this she was one of the Royal Society's University Research Fellows, having been a Research Fellow of the Royal Commission for the Exhibition of 1851 and before that a Junior Research Fellow at Balliol College, Oxford.",
+       "interests": [
+        "Relativistic jets",
+        "Time-domain astronomy",
+        "Active galaxies",
+        "Shocks",
+        "Circumbinary orbits",
+        "Nova explosions",
+        "Binary stars",
+        "Magnetic fields"
+       ]
+      },
+      {
+       "id": "blundells",
+       "name": "Stephen Blundell",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/sjb-2023-pic_0.jpg?itok=UPl2ugQm",
+       "url": "https://www.physics.ox.ac.uk/our-people/blundells",
+       "bio": "I am a Professor of Physics in Oxford University, working in the Department of Physics, and based in the Clarendon Laboratory. I am also a Professorial Fellow of Mansfield College, Oxford. I was Head of Condensed Matter Physics from 2008-2011. I came to Oxford in 1993, first as an EPSRC Postdoctoral Fellow. Following a Junior Research Fellowship at Merton College, I was appointed as a University Lecturer in 1997.",
+       "interests": [
+        "Muon spectroscopy, pulsed magnetic fields"
+       ]
+      },
+      {
+       "id": "bortolettod",
+       "name": "Daniela Bortoletto",
+       "title": "Professor and Head of Particle Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions",
+        "Instrumentation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG00724-20110830-1346.jpeg?itok=yChfdq3D",
+       "url": "https://www.physics.ox.ac.uk/our-people/bortolettod",
+       "bio": "APPOINTMENTS Head, Subdepartment of Particle Physics University of Oxford 2018-present Professor University of Oxford 2013-present Deputy scientific coordinator of the EU Network AIDA 2020 (2015-present) Senior Kurti Fellow at Brasenose College 2015-present E. M.",
+       "interests": [
+        "Higgs Physics, Silicon detectors, Dark Matter"
+       ]
+      },
+      {
+       "id": "bowles",
+       "name": "Neil Bowles",
+       "title": "Professor of Planetary Science",
+       "rank": "professor",
+       "themes": [
+        "Planetary exploration"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/bowles",
+       "bio": "",
+       "interests": [
+        "Planetary Science and Exploration"
+       ]
+      },
+      {
+       "id": "bunker",
+       "name": "Andrew Bunker",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Andy_bunker_pic.jpg?itok=-QZI1j7t",
+       "url": "https://www.physics.ox.ac.uk/our-people/bunker",
+       "bio": "My research is on galaxy formation and evolution. I search for the most distant galaxies yet known - as we look far through space, we look back in time, and light left these distant galaxies well before the Sun and Earth formed.",
+       "interests": [
+        "Astrophysics",
+        "Distant galaxies"
+       ]
+      },
+      {
+       "id": "bureau",
+       "name": "Martin Bureau",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/frontquad_MB1_small_0.png?itok=a7d6Lbgx",
+       "url": "https://www.physics.ox.ac.uk/our-people/bureau",
+       "bio": "My research centres on galaxies. I focus on detailed observational studies of the structure, dynamics, stellar populations, black holes, and interstellar medium of (samples of) primarily nearby objects, to tease out insights about their evolution and probe fascinating physics.",
+       "interests": [
+        "Galaxies, black holes, interstellar medium"
+       ]
+      },
+      {
+       "id": "burrows",
+       "name": "Philip Burrows",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Accelerator physics"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/burrows",
+       "bio": "",
+       "interests": []
+      },
+      {
+       "id": "caola",
+       "name": "Fabrizio Caola",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_3236.JPG?itok=q0N50EyA",
+       "url": "https://www.physics.ox.ac.uk/our-people/caola",
+       "bio": "I am a theoretical particle physicists working on the theory of strong interactions and collider phenomenology. I obtained my Ph.D. from the University of Milan in 2011, under the supervision of Prof. Stefano Forte. I then was a post-doc at Johns Hopkins University and a CERN Fellow, before moving to Durham University where I was an assistant professor in the Institute for Particle Physics Phenomenology.",
+       "interests": [
+        "QCD and collider physics",
+        "Quantum Field Theory"
+       ]
+      },
+      {
+       "id": "cappellari",
+       "name": "Michele Cappellari",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/michele.jpg?itok=omJceD8g",
+       "url": "https://www.physics.ox.ac.uk/our-people/cappellari",
+       "bio": "In my work, I am trying to understand how the galaxies were assembled using two complementary approaches. I am observing nearby objects, which can be analyzed in detail due to their vicinity and contain the fossil record of billions of years of evolution. And I am observing the distant galaxies whose light reaches us after billions of years of travel through space.",
+       "interests": [
+        "Galaxy Evolution, Supermassive Black Holes"
+       ]
+      },
+      {
+       "id": "cavalleri",
+       "name": "Andrea Cavalleri",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/cavalleri",
+       "bio": "The group is led by Prof. Andrea Cavalleri and focuses on non-equilibrium phenomena in solids. Especially, we investigate how electronic and structural order can emerge as a result external drives, how transitions occur in solids dynamically and how energy flows into and away from a solid.",
+       "interests": [
+        "Quantum Materials, Ultrafast Phenomena"
+       ]
+      },
+      {
+       "id": "chalker",
+       "name": "John Chalker",
+       "title": "Professorial Research Fellow",
+       "rank": "emeritus",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/JohnChalker_0.jpg?itok=aGxQQnO9",
+       "url": "https://www.physics.ox.ac.uk/our-people/chalker",
+       "bio": "My research is in theoretical condensed matter physics. Condensed matter physics involves using well-established physical laws - mainly quantum mechanics, electromagnetism and statistical mechanics - to understand the behaviour of solids and fluids under the range of conditions that can be produced in the laboratory - for example, by varying temperature, pressure or magnetic field strength.",
+       "interests": [
+        "Theoretical condensed matter physics"
+       ]
+      },
+      {
+       "id": "cheny",
+       "name": "Yulin Chen",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_5371ccc_0.jpg?itok=ignOyuKJ",
+       "url": "https://www.physics.ox.ac.uk/our-people/cheny",
+       "bio": "My research interest lies in experimental condensed matter physics, including understanding the behavior of electrons in unconventional materials such as topological quantum matter and strongly correlated systems. I'm also interested in developing advanced instrumentation that will drive the exploration of critical information on condensed matter systems with new degrees of freedom. Group website",
+       "interests": [
+        "Condensed Matter Physics"
+       ]
+      },
+      {
+       "id": "arnold",
+       "name": "Hannah Christensen",
+       "title": "Professor of Atmospheric Physics",
+       "rank": "professor",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/72180.jpg?itok=0MGAZHnE",
+       "url": "https://www.physics.ox.ac.uk/our-people/arnold",
+       "bio": "I am a Professor of Atmospheric Physics and the David Richards Tutorial Fellow at Wadham College. I also hold a Leverhulme Trust Research Leadership Award. You can find a short version of my CV here. I lead the Atmospheric Processes group. For more details about our research, please see the group pages. But, in summary....",
+       "interests": []
+      },
+      {
+       "id": "coldeaa",
+       "name": "Amalia Coldea",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/AIColdea_2019f_0.jpg?itok=Eivca67I",
+       "url": "https://www.physics.ox.ac.uk/our-people/coldeaa",
+       "bio": "I am the Group Leader of the Quantum Matter in High Magnetic Fields, I am a Senior Research Fellow at Somerville College, Oxford and a Fellow of the American Physical Society. I am a Co-Director of the Superconductivity CDT and I represent the Oxford Superconductivity and I am a Co-Director of the Oxford Centre for Applied Superconductivity (CFAS ) in Physics.",
+       "interests": [
+        "Quantum Materials",
+        "Superconductivity",
+        "High magnetic fields research",
+        "Quantum oscillations",
+        "Angle-resolved photoemission spectroscopy",
+        "Topological quantum matter",
+        "Thin flake devices"
+       ]
+      },
+      {
+       "id": "coldear",
+       "name": "Radu Coldea",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/photo_physics_website_0.jpg?itok=OK-eYk7s",
+       "url": "https://www.physics.ox.ac.uk/our-people/coldear",
+       "bio": "Our research explores the experimental manifestation of cooperative quantum effects in strongly-interacting electron materials in novel regimes of “strong frustration” and “quantum criticality”, when electrons are “on the verge” of order.",
+       "interests": [
+        "quantum materials",
+        "quantum phase transitions"
+       ]
+      },
+      {
+       "id": "conlonj",
+       "name": "Joseph Conlon",
+       "title": "Professor of Theoretical Physics",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Fundamental particles and interactions",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_1286Website.JPG?itok=Xgm-GCAf",
+       "url": "https://www.physics.ox.ac.uk/our-people/conlonj",
+       "bio": "I am a professor of theoretical physics whose research is mostly on string compactifications, string phenomenology and applications to various problems in Beyond-the-Standard-Model physics. Full details of my research interests and academic publication record can be found on my personal webpage.",
+       "interests": [
+        "String theory; string compactifications",
+        "Astroparticle physics",
+        "Beyond-the-Standard-Model Physics"
+       ]
+      },
+      {
+       "id": "antoranzcontera",
+       "name": "Sonia Antoranz Contera",
+       "title": "Professor of Biological Physics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Photo%20Sonia%20Contera%20at%20Oxford%20Physics%2010%202021.jpg?itok=l14MvMrC",
+       "url": "https://www.physics.ox.ac.uk/our-people/antoranzcontera",
+       "bio": "Biological Physics | Bioinspired Computing | Nanotechnology Understanding how living matter stores and processes information through its physical properties — and translating these principles into new forms of computing, sensing and technology. About me I am a Full Professor of Biological Physics, working at the interface of physics, biology, nanotechnology and information processing.",
+       "interests": []
+      },
+      {
+       "id": "cooper",
+       "name": "Amanda Cooper-Sarkar",
+       "title": "Emeritus Professor",
+       "rank": "emeritus",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Amanda%20Cooper-Sarkar-2.jpeg?itok=Gu5Tqz_e",
+       "url": "https://www.physics.ox.ac.uk/our-people/cooper",
+       "bio": "I have now been nearly 50 years in the field. Starting on bubble-chamber experiments, moving to ZEUS at HERA and now to ATLAS at CERN. Obviously I am proud to be on the paper on the discovery of the Higgs boson, but my area of expertise came to be Deep Inelastic Scattering.",
+       "interests": [
+        "Quantum ChromoDynamics",
+        "Parton Distribution Functions",
+        "Low-x"
+       ]
+      },
+      {
+       "id": "cotter",
+       "name": "Garret Cotter",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/aeb08faa-cd41-4146-b3ad-5537618e59d6_0.png?itok=aCzBEiqQ",
+       "url": "https://www.physics.ox.ac.uk/our-people/cotter",
+       "bio": "",
+       "interests": [
+        "High-Energy Astrophysics",
+        "Gamma-Ray Astronomy",
+        "Active Galaxies"
+       ]
+      },
+      {
+       "id": "darcy",
+       "name": "Richard D'Arcy",
+       "title": "Associate Professor of Particle Accelerator Physics",
+       "rank": "associate",
+       "themes": [
+        "Accelerator physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/6435-0710_cropped.jpg?itok=WKX4oZWw",
+       "url": "https://www.physics.ox.ac.uk/our-people/darcy",
+       "bio": "Richard is an Associate Professor in Particle Accelerator Physics at the John Adams Institute. His research specialism is the development of novel particle-acceleration techniques, with a particular focus on plasma-wakefield accelerators. He is also a Tutorial Fellow of Worcester College.",
+       "interests": [
+        "Plasma accelerators",
+        "Novel accelerators",
+        "Conventional accelerators"
+       ]
+      },
+      {
+       "id": "daley",
+       "name": "Andrew Daley",
+       "title": "Professor of Quantum Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation",
+        "Quantum optics & ultra-cold matter"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Andrew_photo2.jpg?itok=7JPBcybO",
+       "url": "https://www.physics.ox.ac.uk/our-people/daley",
+       "bio": "My research bridges fundamental research in quantum optics and many-body physics to the design and real-world applications of quantum technologies. An important part of the work in our team focusses on developing new implementations of quantum computing and quantum simulation, as well as exploring applications of these devices to other fields in science and engineering or to industry.",
+       "interests": [
+        "Theoretical Quantum Optics",
+        "Quantum Computing and Simulation",
+        "Many-body quantum systems"
+       ]
+      },
+      {
+       "id": "dalton",
+       "name": "Gavin Dalton",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/30018.jpg?itok=fi_zjVGd",
+       "url": "https://www.physics.ox.ac.uk/our-people/dalton",
+       "bio": "I work on wide-field instrumentation projects for large telescopes that aim to push the boundaries of research in a range of diverse fields in astrophysics. Currently this work is focussed on WEAVE, and ELT-MOSAIC. With a background in observational cosmology, I have worked extensively in instrumentation projects since the mid-1990's including projects such as VISTA, FMOS, and the AAO's 2dF facility.",
+       "interests": [
+        "Multi-Object Spectroscopy",
+        "Wide-Field Imaging",
+        "Astrophysical Surveys",
+        "Cosmology",
+        "Galaxy Formation and Evolution"
+       ]
+      },
+      {
+       "id": "davies",
+       "name": "Roger Davies",
+       "title": "Emeritus Wetton Professor",
+       "rank": "emeritus",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Instrumentation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/30288.jpg?itok=XESfWVW7",
+       "url": "https://www.physics.ox.ac.uk/our-people/davies",
+       "bio": "I am an Emeritus Professor of Astrophysics having been the first holder of Philip Wetton Chair in Astrophysics from 2002 until 2022. I am a Student of Christ Church. My research interests centre on cosmology and how galaxies form and evolve. I have a longstanding interest in astronomical instruments and telescopes.",
+       "interests": [
+        "Galaxy evolution, cosmology and instrumentation"
+       ]
+      },
+      {
+       "id": "daviss",
+       "name": "Seamus Davis",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/DSC_4280.jpg?itok=OD02ksfl",
+       "url": "https://www.physics.ox.ac.uk/our-people/daviss",
+       "bio": "Davis Group research concentrates upon the fundamental physics of exotic states of electronic, magnetic, atomic and space-time quantum matter. A specialty is development of innovative instrumentation to allow direct atomic-scale visualization or perception of the quantum many-body phenomena that are characteristic of these states.",
+       "interests": []
+      },
+      {
+       "id": "dekkern",
+       "name": "Nynke Dekker",
+       "title": "Professor",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/NynkeDekker_4653_cropped_2_0.jpg?itok=veOS0pCH",
+       "url": "https://www.physics.ox.ac.uk/our-people/dekkern",
+       "bio": "Nynke Dekker is the Oxford Statutory Professor of Biophysics (since 2024).",
+       "interests": [
+        "biophysics, microscopy & optics, data analysis"
+       ]
+      },
+      {
+       "id": "devriendt",
+       "name": "Julien Devriendt",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/_DSC5172%20%281%29_0.jpeg?itok=1CHmnqR_",
+       "url": "https://www.physics.ox.ac.uk/our-people/devriendt",
+       "bio": "I am currently on leave from the French Centre National de la Recherche Scientifique. I obtained my PhD in 2000 from the Institut d'Astrophysique de Paris working on the theory of galaxy formation and evolution. I subsequently became a Leverhulme post-doctoral fellow in the Astrophysics department at the University of Oxford and a Junior Research Fellow at Wolfson college.",
+       "interests": []
+      },
+      {
+       "id": "duffy",
+       "name": "Kirsty Duffy",
+       "title": "Associate Professor",
+       "rank": "associate",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/19-0142-04_medres.jpeg?itok=cjdOqFDn",
+       "url": "https://www.physics.ox.ac.uk/our-people/duffy",
+       "bio": "I am a UKRI Future Leaders Fellow at the University of Oxford, where I study particles called neutrinos with the MicroBooNE and DUNE experiments. I did my first degree and my doctorate at Oxford, and then spent 4 years at Fermi National Accelerator Laboratory (Fermilab) near Chicago, Illinois, before returning to Oxford in 2021.",
+       "interests": [
+        "Neutrino cross-sections",
+        "Neutrino oscillation",
+        "Liquid-argon TPC detectors for neutrino physics"
+       ]
+      },
+      {
+       "id": "ekert",
+       "name": "Artur Ekert",
+       "title": "Professor",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/art.jpg?itok=fNk8OO-5",
+       "url": "https://www.physics.ox.ac.uk/our-people/ekert",
+       "bio": "My research extends over most aspects of information processing in quantum-mechanical systems. It is a cross-disciplinary field bringing together theoretical and experimental quantum physics, computer science and information theory. Its scope ranges from deep fundamental issues in physics to prospective commercial exploitation by the computing and communications industries.",
+       "interests": [
+        "Quantum cryptography, Quantum Computation"
+       ]
+      },
+      {
+       "id": "essler",
+       "name": "Fabian Essler",
+       "title": "Professorial Research Fellow",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Fabian_1.jpeg?itok=Gr_6EqXB",
+       "url": "https://www.physics.ox.ac.uk/our-people/essler",
+       "bio": "I am a condensed matter theorist working on low dimensional quantum many-body systems. I also have long-standing interests in quantum integrable models and classical driven diffusive systems. I have co-authored a monograph on the exact solution of the one dimensional Hubbard model.",
+       "interests": [
+        "Non-equilibrium dynamics, quantum integrability"
+       ]
+      },
+      {
+       "id": "farrow",
+       "name": "Tristan Farrow",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Pic3%283%29_0.jpg?itok=lJKc1d-t",
+       "url": "https://www.physics.ox.ac.uk/our-people/farrow",
+       "bio": "Tristan leads the Quantum Biosystems and Materials Group working on interdisciplinary applications of quantum physics using organic and new inorganic quantum materials like perovskites. Tristan is Principal Investigator on a research programme award from the Gordon and Betty Moore Foundation focussing on quantum biophysics.",
+       "interests": [
+        "Experimental quantum physics",
+        "Time-resolved spectroscopy of artificial atoms",
+        "Quantum phenomena in complex systems",
+        "Quantum simulation"
+       ]
+      },
+      {
+       "id": "fender",
+       "name": "Rob Fender",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/RF2.jpg?itok=-LOn2COR",
+       "url": "https://www.physics.ox.ac.uk/our-people/fender",
+       "bio": "I am a Professor of Astrophysics at the University of Oxford. My particular research interests are in the areas of accretion and feedback around relativistic objects, mostly advanced via observations with radio telescopes such as AMI-LA, e-MERLIN and MeerKAT (although I dabble in many other areas). As well as targeted studies, I am also involved in wide field commensal searches for radio transients.",
+       "interests": [
+        "Radio Astronomy, Accretion and Relativistic Jets"
+       ]
+      },
+      {
+       "id": "fendley",
+       "name": "Paul Fendley",
+       "title": "Professor and Senior Research Fellow, All Souls College",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/fendley",
+       "bio": "I work on statistical mechanics, studying the collective behaviour of systems with many particles. I typically analyse systems with strong interactions, making use of a variety of powerful mathematical tools. One such tool is integrability, exploiting the many symmetries of certain special systems.",
+       "interests": [
+        "Statistical Mechanics",
+        "Mathematical Physics"
+       ]
+      },
+      {
+       "id": "ferreira",
+       "name": "Pedro Ferreira",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Ciencia%20Cropped.jpg?itok=CFrZnu5b",
+       "url": "https://www.physics.ox.ac.uk/our-people/ferreira",
+       "bio": "My field of expertise is theoretical cosmology and astrophysics. I work on the origin of large scale structure in the Universe, on the general theory of relativity and on the nature of dark matter and dark energy. My most recent book, The Perfect Theory, is a biography of General Relativity. Personal Webpage",
+       "interests": [
+        "Cosmology",
+        "General Relativity",
+        "Gravitational Waves",
+        "Statistical Methods"
+       ]
+      },
+      {
+       "id": "filip",
+       "name": "Marina Filip",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/headshot_MRFilip_0.png?itok=XgcAD4Mt",
+       "url": "https://www.physics.ox.ac.uk/our-people/filip",
+       "bio": "Marina Filip graduated with her PhD in Materials Science in 2016, and continued her post-doctoral research in in the Department of Materials at the University of Oxford until 2018, as a Junior Research Fellow at Wolfson College Oxford. Between 2018 and 2020 she was a postdoctoral scholar at the Lawrence Berkeley National Lab and the Department of Physics at UC Berkeley.",
+       "interests": [
+        "Computational Condensed Matter Physics",
+        "First Principles Computational Modelling",
+        "Density Functional Theory",
+        "Many-Body Perturbation Theory",
+        "Materials Design and Discovery"
+       ]
+      },
+      {
+       "id": "foot",
+       "name": "Christopher Foot",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum optics & ultra-cold matter"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/ChrisPhoto8.jpg?itok=Qb-NeuBw",
+       "url": "https://www.physics.ox.ac.uk/our-people/foot",
+       "bio": "",
+       "interests": [
+        "Laser cooling of atoms, Quantum Gases"
+       ]
+      },
+      {
+       "id": "fosterb",
+       "name": "Brian Foster",
+       "title": "Donald H. Perkins Professor of Experimental Physics",
+       "rank": "emeritus",
+       "themes": [
+        "Accelerator physics",
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Foster-Brian-1611-42-s.jpg?itok=MlYerDvw",
+       "url": "https://www.physics.ox.ac.uk/our-people/fosterb",
+       "bio": "Brian Foster is Donald H. Perkins Professor of Experimental Physics at the University of Oxford and is a Fellow of Balliol College. He graduated from London University in 1975 and obtained a D. Phil from Oxford in 1978. After postdoctoral positions at RAL and Imperial College London, he was appointed to a lectureship at the University of Bristol in 1984.",
+       "interests": [
+        "Accelerator physics",
+        "Beam-driven plasma wakefield acceleration",
+        "Superconducting RF cavities",
+        "Linear electron-positron colliders"
+       ]
+      },
+      {
+       "id": "glazer",
+       "name": "Mike Glazer",
+       "title": "Emeritus Professor",
+       "rank": "emeritus",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/glazer.jpg?itok=autSsNk-",
+       "url": "https://www.physics.ox.ac.uk/our-people/glazer",
+       "bio": "Awarded by President of Poland the National Medal of Polish Education for services to the Oxford Colleges Hospitality Scheme for Polish Scholars in 1992. Awarded the Czochralski Medal by the European Materials Research Society in 2012. Film Ethical Science of Kathleen Lonsdale for the Royal Society 2025 https://www.youtube.com/watch?v=Jwcf23XJ8vI Spriggs Award of the American Ceramic Society 2015.",
+       "interests": [
+        "Crystallography",
+        "Phase transitions",
+        "Physical Properties"
+       ]
+      },
+      {
+       "id": "golestanian",
+       "name": "Ramin Golestanian",
+       "title": "Professor of Theoretical Condensed Matter Physics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/golestanian",
+       "bio": "In my group, we are engaged in a wide range of theoretical research aimed at a multi-scale understanding of the dynamics of living systems from a physical perspective. The aim is to understand the complex dynamics of living matter well enough to be able to make it from the bottom-up; i.e. from molecules to systems.",
+       "interests": [
+        "Non-equilibrium Statistical Physics",
+        "Soft and Living Matter",
+        "Theoretical Biophysics"
+       ]
+      },
+      {
+       "id": "grayl",
+       "name": "Lesley Gray",
+       "title": "Emeritus",
+       "rank": "emeritus",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Photo_Lesley_Gray_1.jpg?itok=zVoTy6ZG",
+       "url": "https://www.physics.ox.ac.uk/our-people/grayl",
+       "bio": "I am a Senior Research Scientist of the National Centre for Atmospheric Science (NCAS). My expertise is in understanding and modelling dynamical processs in the stratosphere and their impact on surface weather, with an emphasis on natural variablilty.",
+       "interests": [
+        "Stratospheric Dynamics",
+        "Stratosphere Troposphere Interaction"
+       ]
+      },
+      {
+       "id": "gregori",
+       "name": "Gianluca Gregori",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Lasers and high energy density science",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Screenshot%202021-05-20%2008.13.38.png?itok=dAcyqKoH",
+       "url": "https://www.physics.ox.ac.uk/our-people/gregori",
+       "bio": "Prof Gregori is a Fellow of the American Physical Society and a Fellow of the Institute of Physics. Prof Gregori research interests cover laboratory astrophysics with high power lasers, dense plasmas as found in the interior of stars and planets, and inertial confinement fusion (ICF) energy. He started at Oxford University in October 2007 as an RCUK Fellow in the Department of Atomic and Laser Physics.",
+       "interests": [
+        "Laboratory Astrophysics",
+        "Fusion energy",
+        "Quantum plasmas",
+        "Fundamental physics with high-power lasers"
+       ]
+      },
+      {
+       "id": "gwenlan",
+       "name": "Claire Gwenlan",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/20230909_185901_CROP_1.jpg?itok=gdxq3SZF",
+       "url": "https://www.physics.ox.ac.uk/our-people/gwenlan",
+       "bio": "I am an experimental particle physicist and a member of the ATLAS Collaboration at the Large Hadron Collider, leading physics analyses in searches for physics beyond the Standard Model, and in understanding the structure of the proton. I am also a member of the ZEUS Collaboration at the HERA lepton-proton collider and of ePIC at the Electron-Ion Collider (EIC).",
+       "interests": [
+        "Fundamental Particles and Interactions",
+        "Large Hadron Collider",
+        "Proton Structure",
+        "Physics beyond the Standard Model",
+        "Future Colliders",
+        "ATLAS",
+        "Precision Standard Model",
+        "QCD"
+       ]
+      },
+      {
+       "id": "hardy",
+       "name": "Edward Hardy",
+       "title": "Associate Professor",
+       "rank": "associate",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/photo_6.jpg?itok=acHjfizu",
+       "url": "https://www.physics.ox.ac.uk/our-people/hardy",
+       "bio": "I am a theoretical physicist working on beyond the Standard Model physics. I aim to connect well-motivated new physics theories to experimental searches and observational data. In recent years, I have focused on the QCD axion; this is perhaps the most robust solution to the strong CP problem and is the target of a rapidly growing experimental programme that requires theory input.",
+       "interests": [
+        "Physics Beyond the Standard Model",
+        "Dark matter",
+        "Cosmology and Astrophysics",
+        "Gravitational Waves",
+        "Beyond Standard Model physics at colliders"
+       ]
+      },
+      {
+       "id": "hays",
+       "name": "Chris Hays",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/web3.jpg?itok=FnOS6pqA",
+       "url": "https://www.physics.ox.ac.uk/our-people/hays",
+       "bio": "I am a member of the ATLAS experiment at the LHC, where I contributed to the 2012 discovery of the Higgs boson using its decay to a pair of W bosons. I have since performed several measurements of this channel to test the predictions of the Standard Model.",
+       "interests": [
+        "Higgs and Electroweak measurements"
+       ]
+      },
+      {
+       "id": "herz",
+       "name": "Laura Herz",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Laura%20Herz_10c_0.jpg?itok=5fbcnimi",
+       "url": "https://www.physics.ox.ac.uk/our-people/herz",
+       "bio": "Prof Laura Herz has directed the Semiconductors Group at the Clarendon Laboratory since 2003. She received her PhD in Physics from the University of Cambridge in 2002 and was a Research Fellow at St John's College Cambridge from 2001 – 2003, after which she moved to a faculty position at Oxford Physics.",
+       "interests": [
+        "Semiconductors",
+        "Nano-scale effects",
+        "Solar energy conversion",
+        "Charge-carrier dynamics",
+        "Light harvesting",
+        "Energy transfer",
+        "Molecular morphology and self-assembly",
+        "Ultrafast time-resolved spectroscopy"
+       ]
+      },
+      {
+       "id": "hesjedal",
+       "name": "Thorsten Hesjedal",
+       "title": "Professor of Condensed Matter Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/TH_portrait_800.jpg?itok=n4Mz3xw_",
+       "url": "https://www.physics.ox.ac.uk/our-people/hesjedal",
+       "bio": "I am Professor of Condensed Matter Physics at Oxford. My research explores the interplay of topology and magnetism in quantum materials. I study how symmetry, electronic structure, and magnetic order combine to generate chiral spin textures, topological electronic phases, and unconventional transport phenomena.",
+       "interests": [
+        "condensed matter physics",
+        "topological magnetism",
+        "thin films",
+        "quantum materials",
+        "synchrotron-based techniques"
+       ]
+      },
+      {
+       "id": "hooker",
+       "name": "Simon Hooker",
+       "title": "Professor of Atomic & Laser Physics",
+       "rank": "professor",
+       "themes": [
+        "Accelerator physics",
+        "Lasers and high energy density science",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Simon%20Hooker%202018-10-24%20b%20head-shoulders.png?itok=nXY7h6rr",
+       "url": "https://www.physics.ox.ac.uk/our-people/hooker",
+       "bio": "Simon Hooker leads a research group working on plasma accelerators and novel sources of coherent x-rays. He is a tutorial fellow of Merton College. Following undergraduate and graduate degrees in Oxford he moved to Stanford University before returning to Oxford as a Royal Society University Research Fellow.",
+       "interests": [
+        "Light-matter interactions, plasma accelerators"
+       ]
+      },
+      {
+       "id": "howett",
+       "name": "Carly Howett",
+       "title": "Associate Professor of Space Instrumentation",
+       "rank": "associate",
+       "themes": [
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Howett_Headshot_medres.JPG?itok=v6wPgJ48",
+       "url": "https://www.physics.ox.ac.uk/our-people/howett",
+       "bio": "Dr. Carly Howett’s main interest in finding new ways to explore our solar system through the development of new instrumentation, missions and ground-based observations. Her main research interest is in understanding the surface properties of icy worlds, including Saturn’s icy moons, Jupiter’s Trojan asteroids, Europa, and Kuiper Belt Objects (including Pluto and Charon).",
+       "interests": [
+        "Planetary Science",
+        "Instrumentation",
+        "Surface Science",
+        "Mission Support"
+       ]
+      },
+      {
+       "id": "huffman",
+       "name": "Todd Huffman",
+       "title": "Associate Professor of Physics",
+       "rank": "associate",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/ToddBW03_0.jpg?itok=YHkhyXSM",
+       "url": "https://www.physics.ox.ac.uk/our-people/huffman",
+       "bio": "My field is high energy particle physics. I do research with the HDBS group on the ATLAS experiment and also develop detectors for sub-atomic particles. I have been a Lecturer here at Oxford and a tutorial fellow at Lady Margaret Hall since 1998. More can be found at this home-page",
+       "interests": [
+        "Physics Beyond the Standard Model",
+        "Multi-Higgs production and searches"
+       ]
+      },
+      {
+       "id": "irwin",
+       "name": "Patrick Irwin",
+       "title": "Professor of Planetary Physics",
+       "rank": "professor",
+       "themes": [
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Portrait_Dec_2025_croppedX.JPG?itok=1GVzaRD8",
+       "url": "https://www.physics.ox.ac.uk/our-people/irwin",
+       "bio": "I'm a University Lecturer in this department, working on remote sensing of planetary atmospheres. I have been a co-investigator on a number of spacecraft missions, such as Cassini/CIRS, Venus Express/VIRTIS and Rosetta/VIRTIS and I'm also involved with ground-based observations of the giant planets with telescopes such as IRTF, Gemini, UKIRT and VLT.",
+       "interests": [
+        "Planetary Atmospheres",
+        "Radiative transfer and retrievals"
+       ]
+      },
+      {
+       "id": "jaksch",
+       "name": "Dieter Jaksch",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation",
+        "Quantum optics & ultra-cold matter"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/jaksch",
+       "bio": "Please see our group website at: Dieter Jaksch - DJ (ox.ac.uk)",
+       "interests": []
+      },
+      {
+       "id": "jarvis",
+       "name": "Matt Jarvis",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Screenshot%202022-03-15%20at%2011.55.19.png?itok=S7_H1fUj",
+       "url": "https://www.physics.ox.ac.uk/our-people/jarvis",
+       "bio": "I grew up Swadlincote, a small ex-coal mining town in Derbyshire. I read Physics with Astrophysics at the University of Birmingham, graduating in 1997. I then went on to do a DPhil in Astrophysics at Oxford. After postdoctoral positions at Leiden and Oxford, I took up a lectureship at the University of Hertfordshire in 2007 then moved back to Oxford in 2012 as Associate Professor.",
+       "interests": [
+        "Galaxy Evolution, Active Galaxies, Cosmology"
+       ]
+      },
+      {
+       "id": "mjohn",
+       "name": "Malcolm John",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/meAtTrafalgerSquare.jpg?itok=d-fr640p",
+       "url": "https://www.physics.ox.ac.uk/our-people/mjohn",
+       "bio": "Malcolm John is a particle physicist and one of the academics leading Oxford's work in physics of the heavy quarks (specifically charm and beauty quarks). For over 20 years his group has been involved in the conception, design, commissioning and operation of the LHCb detector, which studies such physics at the LHC (CERN).",
+       "interests": []
+      },
+      {
+       "id": "johnston",
+       "name": "Michael Johnston",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/50835.jpg?itok=oMnN_T4G",
+       "url": "https://www.physics.ox.ac.uk/our-people/johnston",
+       "bio": "Michael Johnston received his BSc and PhD from the University of New South Wales (Australia), and after a postdoc at the University of Cambridge’s Cavendish Laboratory, joined the faculty at the University of Oxford’s Department of Physics in 2002. At Oxford he established and currently leads a research group specialising on semiconductor physics, photovoltaics and terahertz photonics.",
+       "interests": [
+        "Terahertz photonics",
+        "Nanotechnology",
+        "Semiconductor Physics",
+        "Photovoltaics"
+       ]
+      },
+      {
+       "id": "jjones",
+       "name": "Jonathan Jones",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Jones_Jonathan%20Martin%20School%20medium%20res.jpg?itok=F_02CFJb",
+       "url": "https://www.physics.ox.ac.uk/our-people/jjones",
+       "bio": "I am Professor of Physics, working within the Department of Atomic and Laser Physics on Nuclear Magnetic Resonance (NMR) Quantum Computation, and Fellow and Tutor in Physics at Brasenose College. I originally studied Chemistry at Oxford, and have also studied applications of NMR in Chemistry and Biochemistry.",
+       "interests": [
+        "Nuclear Magnetic Resonance",
+        "Quantum Information Processing"
+       ]
+      },
+      {
+       "id": "jonesmi",
+       "name": "Michael Jones",
+       "title": "Professor of Experimental Cosmology",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Particle astrophysics & cosmology"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/jonesmi",
+       "bio": "Experimental cosmology",
+       "interests": [
+        "Radio Astronomy",
+        "Radio instrumentation",
+        "Cosmology"
+       ]
+      },
+      {
+       "id": "kapanidis",
+       "name": "Achillefs Kapanidis",
+       "title": "Professor of Biological Physics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Kapanidis.png?itok=Ye2jk04S",
+       "url": "https://www.physics.ox.ac.uk/our-people/kapanidis",
+       "bio": "Gene expression is the vital path that converts DNA information into functional proteins. Our group studies mechanisms and machines of gene expression using single-molecule biophysical methods and biochemistry. We observe single biomachines in real time, both \"in vitro\" and inside living cells. We also develop single-molecule fluorescence methods, instruments, assays and DNA-based biosensors.",
+       "interests": [
+        "Single-molecule Biophysics",
+        "Protein machines of gene expression",
+        "Single-molecule imaging",
+        "Genetic mechanisms of bacteria and viruses"
+       ]
+      },
+      {
+       "id": "karastergiou",
+       "name": "Aris Karastergiou",
+       "title": "Professor of Astrophysics and Fellow at St Edmund Hall",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/original_67b92ae8-e0d7-4b75-9bd6-62a512d3043f_PXL_20260524_150430181.MP_.jpg?itok=LvcfAGan",
+       "url": "https://www.physics.ox.ac.uk/our-people/karastergiou",
+       "bio": "Aris Karastergiou works on astrophysical problems related to Pulsars, as well as observational and computational techniques to achieve pulsar science goals with next generation telescopes. He uses data from the world's best pulsar telescopes (e.g. Parkes, MeerKAT, LOFAR) to understand the pulsar population.",
+       "interests": [
+        "Pulsars",
+        "Fast Radio Bursts",
+        "Next generation radio telescopes",
+        "Gaussian Processes in Astrophysical time-series."
+       ]
+      },
+      {
+       "id": "vonkeyserlingk",
+       "name": "Curt Von Keyserlingk",
+       "title": "Associate Professor of Quantum Condensed Matter Theory",
+       "rank": "associate",
+       "themes": [
+        "Quantum materials"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/vonkeyserlingk",
+       "bio": "My research is broadly concerned with what happens when large numbers of quantum-mechanical particles interact with one another. Although the underlying laws of quantum mechanics are well understood, bringing many particles together can produce remarkably rich and unexpected behaviour.",
+       "interests": []
+      },
+      {
+       "id": "kocsis",
+       "name": "Bence Kocsis",
+       "title": "Associate Professor of Theoretical Astrophysics",
+       "rank": "associate",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/bencekocsis2.jpg?itok=OXDGU-gE",
+       "url": "https://www.physics.ox.ac.uk/our-people/kocsis",
+       "bio": "I am a theoretical astrophysicist working on a wide range of topics including gravitational wave astrophysics using LIGO/VIRGO, LISA, and pulsar timing arrays, astrophysical dynamics of dense star clusters, astrophysical general relativity, black holes physics from stellar mass to supermassive scales, accretion disks, disk-satellite interactions, and statistical mechanics.",
+       "interests": [
+        "Black holes, gravitational waves, dynamics"
+       ]
+      },
+      {
+       "id": "komacek",
+       "name": "Thaddeus Komacek",
+       "title": "Associate Professor of Physics of Exoplanet Atmospheres",
+       "rank": "associate",
+       "themes": [
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/DSC_6140.jpeg?itok=OwZNxMAO",
+       "url": "https://www.physics.ox.ac.uk/our-people/komacek",
+       "bio": "I am an Associate Professor of Physics of Exoplanet Atmospheres in the Atmospheric, Oceanic, and Planetary Physics sub-Department of the Department of Physics at the University of Oxford. My research is focused on theoretical and numerical studies of the atmospheric dynamics and climate of exoplanets.",
+       "interests": [
+        "Exoplanet Atmospheres",
+        "Planetary Science",
+        "Geophysical Fluid Dynamics",
+        "Planetary Internal Evolution",
+        "Cloud and Haze Microphysics",
+        "Planetary Habitability"
+       ]
+      },
+      {
+       "id": "kraus",
+       "name": "Hans Kraus",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/HansKraus.jpg?itok=YinrgQAA",
+       "url": "https://www.physics.ox.ac.uk/our-people/kraus",
+       "bio": "My research interest is dark matter and I am currently working on the LZ experiment.",
+       "interests": [
+        "Dark matter"
+       ]
+      },
+      {
+       "id": "kuhn",
+       "name": "Axel Kuhn",
+       "title": "Associate Professor",
+       "rank": "associate",
+       "themes": [
+        "Quantum information and computation",
+        "Quantum optics & ultra-cold matter"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/verivin_people_axel_01_0.jpg?itok=mRmOR4kz",
+       "url": "https://www.physics.ox.ac.uk/our-people/kuhn",
+       "bio": "My research activities focus on the ultimate control of atom-photon interactions at the single-atom and single-photon level. To this purpose, we bring quantum mechanics to work, i.e. we exploit, develop and implement new physical methods that are based on the principles of quantum mechanics.",
+       "interests": [
+        "Quantum Optics and Quantum Information"
+       ]
+      },
+      {
+       "id": "lintott",
+       "name": "Chris Lintott",
+       "title": "Professor of Astrophysics and Citizen Science Lead",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Screenshot%202021-10-15%20at%2009.44.37.png?itok=QIA4Tbl7",
+       "url": "https://www.physics.ox.ac.uk/our-people/lintott",
+       "bio": "Welcome! I am a distractible astronomer who specialises in galaxy formation, machine learning including anomaly detection, and occasional planet hunting. These projects usually make use of the Zooniverse citizen science platform, working in collaboration with more than two million volunteers around the world.",
+       "interests": [
+        "Astrophysics",
+        "Citizen Science",
+        "Machine Learning",
+        "Public Engagement",
+        "Interstellar Objects"
+       ]
+      },
+      {
+       "id": "louis",
+       "name": "Ard Louis",
+       "title": "Professor of Theoretical Physics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Ard-Louis-Headshot_m_0.jpg?itok=QKPtUTKq",
+       "url": "https://www.physics.ox.ac.uk/our-people/louis",
+       "bio": "I am a theoretical physicist with a broad interdisciplinary set of interests, including self-assembling DNA, theories of evolution, the dynamics of soft matter, machine learning and applications of algorithmic information theory. I happily collaborate with biologists, chemists, computer scientists, mathematicians, philosophers and theologians.",
+       "interests": [
+        "Statistical Physics",
+        "Biological Physics",
+        "DNA",
+        "Evolution",
+        "Deep Learning",
+        "Algorithmic Information Theory"
+       ]
+      },
+      {
+       "id": "lucas",
+       "name": "David Lucas",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/lucas",
+       "bio": "I am an experimental atomic physicist working in the field of trapped-ion quantum computing. Previously I worked on cold atoms in optical lattices, and precision measurements for tests of fundamental physics.",
+       "interests": []
+      },
+      {
+       "id": "lukas",
+       "name": "Andre Lukas",
+       "title": "Professor of Theoretical Physics, Head of Theoretical Physics",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/glasses_1.jpeg?itok=CKfJZWDN",
+       "url": "https://www.physics.ox.ac.uk/our-people/lukas",
+       "bio": "Address: Rudolf Peierls Centre for Theoretical Physics, University of Oxford, Parks Road, Oxford, OX1 3PU, UK Phone: (+ 44)(0)1865 273953 Email: lukas at physics.ox.ac.uk Office: Beecroft, 5 12.70.11",
+       "interests": [
+        "string theory",
+        "particle theory",
+        "cosmology",
+        "machine learning"
+       ]
+      },
+      {
+       "id": "lvovsky",
+       "name": "Alexander Lvovsky",
+       "title": "Professor",
+       "rank": "professor",
+       "themes": [
+        "Quantum optics & ultra-cold matter"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Prof%20Alexander%20Lvovsky%200003r_1.jpg?itok=TfCbJuxh",
+       "url": "https://www.physics.ox.ac.uk/our-people/lvovsky",
+       "bio": "Alexander Lvovsky is an experimental physicist. He was born and raised in Moscow and did his undergraduate in Physics at the Moscow Institute of Physics and Technology. In 1993, he became a graduate student in Physics at Columbia University in New York City. His thesis research, conducted under the supervision of Dr. Sven R. Hartmann, was in the field of coherent optical transients in atomic gases.",
+       "interests": []
+      },
+      {
+       "id": "magorrian",
+       "name": "John Magorrian",
+       "title": "Associate Professor of Theoretical Astrophysics",
+       "rank": "associate",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/mug0a_0.jpg?itok=XAeqYaa8",
+       "url": "https://www.physics.ox.ac.uk/our-people/magorrian",
+       "bio": "My research focuses on understanding the structure and evolution of galaxies. This draws upon methods from classical mechanics, statistical physics, plasma physics and others. A particularly rewarding aspect of this work is the opportunity to test theoretical galaxy models against observation, which poses challenging inference problems.",
+       "interests": [
+        "Stellar dynamics",
+        "Interstellar medium",
+        "Milky Way"
+       ]
+      },
+      {
+       "id": "malde",
+       "name": "Sneha Malde",
+       "title": "Associate Professor of Physics",
+       "rank": "associate",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/malde",
+       "bio": "I'm a researcher on the LHCb and BESIII experiments. My interests focus on precision measurement of the CKM angle gamma and related charm hadronic parameters. I also have interests in alignment and calibration of the LHCb upgrade detector.",
+       "interests": [
+        "CP violation, Charm strong phases"
+       ]
+      },
+      {
+       "id": "march-russell",
+       "name": "John March-Russell",
+       "title": "Professor of Theoretical Physics and Senior Research Fellow, New College, Oxford; Perimeter Institute Distinguished Visiting Research Chair",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Fundamental particles and interactions",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_6028.jpg?itok=WmvkN86j",
+       "url": "https://www.physics.ox.ac.uk/our-people/march-russell",
+       "bio": "The Standard Model (SM) of fundamental quantum force and matter dynamics that describes our world micro-physically is an astonishing success, with confirmation from experiment of un-paralled precision. Similarly, General Relativity (GR) has had all its fundamental predictions gloriously verified, including, in recent years, direct observation of both gravitational waves and astrophysical black holes.",
+       "interests": [
+        "Quantum Field Theory",
+        "Black Holes",
+        "Dark Matter",
+        "Astroparticle Physics",
+        "Beyond-the-Standard Model Physics",
+        "Early Universe Cosmology",
+        "Quantum-Enhanced Experiments & Fundamental Physics",
+        "Quantum Gravity"
+       ]
+      },
+      {
+       "id": "marshalld",
+       "name": "David Marshall",
+       "title": "Professor of Physical Oceanography",
+       "rank": "professor",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/david_marshall.jpg?itok=5Y9viRKo",
+       "url": "https://www.physics.ox.ac.uk/our-people/marshalld",
+       "bio": "I'm a Physical Oceanographer in the Department of Physics, University of Oxford, and I'm interested in the fluid dynamics of the global ocean circulation. My work spans a wide range of scales, from meters to global, and days to millennia. I use a range of approaches including pen and paper, computational models and observations.",
+       "interests": [
+        "global ocean circulation",
+        "ocean eddies/turbulence",
+        "geophysical fluid dynamics",
+        "computational fluid dynamics",
+        "climate dynamics"
+       ]
+      },
+      {
+       "id": "mietke",
+       "name": "Alexander Mietke",
+       "title": "Associate Professor of Theoretical Soft Matter and Biophysics",
+       "rank": "associate",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/am.png?itok=Sy5qtKUA",
+       "url": "https://www.physics.ox.ac.uk/our-people/mietke",
+       "bio": "I am theoretical physicist working on active and living matter. I frequently collaborate with experimentalists who study fundamental biological processes at the cell, tissue and organism scale with the goal to identify minimal physical principles that help guiding these processes.",
+       "interests": [
+        "Active, Living and Soft Matter",
+        "Physics of Morphogenesis",
+        "Biological Physics"
+       ]
+      },
+      {
+       "id": "miller",
+       "name": "Lance Miller",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/LMcrop003c.jpg?itok=-cw2sbSi",
+       "url": "https://www.physics.ox.ac.uk/our-people/miller",
+       "bio": "I work primarily in the area of astronomical surveys for cosmology, specialising in surveys of weak gravitational lensing. A significant part of this work is the development of weak lensing shear measurement methods and modelling the effects of the telescope and associated instrumentation. My recent work has concentrated on developing modelling for the European Space Agency's Euclid mission.",
+       "interests": [
+        "Cosmology",
+        "weak gravitational lensing surveys"
+       ]
+      },
+      {
+       "id": "monroe",
+       "name": "Jocelyn Monroe",
+       "title": "Professor of Particle Physics",
+       "rank": "professor",
+       "themes": [
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Jocelyn_Monroe%2C_face_only%2C_2019.jpg?itok=V9V6zAuz",
+       "url": "https://www.physics.ox.ac.uk/our-people/monroe",
+       "bio": "Jocelyn Monroe is an experimental particle physicist, studying dark matter and neutrinos. Jocelyn currently works on the DarkSide-20k direct dark matter detection experiment, where she serves as Deputy Spokesperson, and on developing novel detectors for dark matter and neutrino physics with the QUEST-DMC Quantum Technologies for Fundamental Physics project.",
+       "interests": [
+        "Dark Matter, Neutrino Physics, Instrumentation"
+       ]
+      },
+      {
+       "id": "noel",
+       "name": "Nakita K Noel",
+       "title": "Associate Professor and EPSRC Research Fellow",
+       "rank": "associate",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/NKN2.jpeg?itok=iOJZKkJA",
+       "url": "https://www.physics.ox.ac.uk/our-people/noel",
+       "bio": "My research lies at the intersection of solid-state physics, chemistry, and materials science, with the aim of uncovering the fundamental processes that govern thin-film crystallisation and defect formation in semiconductor materials.",
+       "interests": [
+        "Emerging Semiconductor Materials",
+        "Optoelectronic Devices",
+        "Crystallisation Kinetics",
+        "Defect Passivation",
+        "Halide Perovskites",
+        "Materials Synthesis and Processing"
+       ]
+      },
+      {
+       "id": "norreys",
+       "name": "Peter Norreys",
+       "title": "Professorial Research Fellow",
+       "rank": "professor",
+       "themes": [
+        "Accelerator physics",
+        "Fundamental particles and interactions",
+        "Lasers and high energy density science",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG-20150821-WA0000.jpg?itok=AfcU_JB-",
+       "url": "https://www.physics.ox.ac.uk/our-people/norreys",
+       "bio": "Peter Norreys is Professor of Physics and was appointed Professor of Inertial Fusion Science at the University of Oxford in 2013. He graduated from Royal Holloway College, University of London, in 1989 and spent one year as a Japan Society for the Promotion of Science Post-Doctoral Fellow at Osaka University Japan.",
+       "interests": [
+        "high energy density plasma physics",
+        "inertial fusion",
+        "novel particle accelerators",
+        "extreme field science"
+       ]
+      },
+      {
+       "id": "oeftiger",
+       "name": "Adrian Oeftiger",
+       "title": "Associate Professor of Physics",
+       "rank": "associate",
+       "themes": [
+        "Accelerator physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/oeftiger-photo-lower.jpg?itok=ETNLaRp3",
+       "url": "https://www.physics.ox.ac.uk/our-people/oeftiger",
+       "bio": "Adrian Oeftiger is an Associate Professor of Physics at the Sub-department of Particle Physics and the John Adams Institute, and a Research Fellow at Linacre College. He specialises in the physics of particle beams, researching the nonlinear dynamics of high-energy and high-intensity proton and ion beams.",
+       "interests": [
+        "accelerator physics",
+        "computational physics",
+        "high-intensity particle beam dynamics",
+        "high-energy particle beam dynamics"
+       ]
+      },
+      {
+       "id": "palladino",
+       "name": "Kimberly Palladino",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Particle astrophysics & cosmology"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/palladino",
+       "bio": "I am interested in directly detecting dark matter and work on the international LZ experiment.",
+       "interests": [
+        "Dark Matter, Particle Astrophysics, Neutrinos"
+       ]
+      },
+      {
+       "id": "parameswaran",
+       "name": "Siddharth Parameswaran",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Quantum materials",
+        "Quantum optics & ultra-cold matter"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/cropped_SP_0.jpg?itok=u-B4GmUX",
+       "url": "https://www.physics.ox.ac.uk/our-people/parameswaran",
+       "bio": "I am a theoretical physicist working on quantum many-body systems. I am broadly interested in all aspects of condensed matter, and particularly in unusual phenomena that emerge as a result of strong interactions or in non-equilibrium settings. In recent years, I have worked extensively on topological phases of matter, non-equilibrium dynamics, and many-body localized systems.",
+       "interests": [
+        "Topological phases of matter",
+        "Quantum non-equilibrium systems",
+        "Statistical mechanics"
+       ]
+      },
+      {
+       "id": "pierrehumbert",
+       "name": "Raymond Pierrehumbert",
+       "title": "Professor of Planetary Physics",
+       "rank": "professor",
+       "themes": [
+        "Climate physics",
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/74563.jpg?itok=P5-Hk87M",
+       "url": "https://www.physics.ox.ac.uk/our-people/pierrehumbert",
+       "bio": "For information about the research going on in my group, please see the link to my research group site. Visit my research group website",
+       "interests": []
+      },
+      {
+       "id": "radaelli",
+       "name": "Paolo G. Radaelli",
+       "title": "Dr Lee's Professor",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/DSCF8991b.jpg?itok=0M7tYHQF",
+       "url": "https://www.physics.ox.ac.uk/our-people/radaelli",
+       "bio": "I hold the post of Dr Lee’s Professor of Experimental Philosophy at the Clarendon Laboratory, and I am a Professorial Fellow at Wadham College(link is external).",
+       "interests": [
+        "Oxide electronics"
+       ]
+      },
+      {
+       "id": "read",
+       "name": "Peter Read",
+       "title": "Emeritus/researcher",
+       "rank": "emeritus",
+       "themes": [
+        "Climate physics",
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_6968c.jpg?itok=MAuKJE-d",
+       "url": "https://www.physics.ox.ac.uk/our-people/read",
+       "bio": "I am an Emeritus Professor and part-time researcher in the Department of Physics, and Emeritus Fellow and former Tutor in Physics at Trinity College, University of Oxford, UK. Although semi-retired, in the Department I lead the Geophysical and Planetary Fluid Dynamics group, in which we investigate the fundamental dynamics underpinning the circulations of planetary atmospheres and oceans.",
+       "interests": [
+        "Geophysical Fluid Dynamics, Planetary atmospheres"
+       ]
+      },
+      {
+       "id": "reichold",
+       "name": "Armin Reichold",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Accelerator physics",
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Mugshot_Armin_Reichold-2.jpg?itok=k-FKtZEb",
+       "url": "https://www.physics.ox.ac.uk/our-people/reichold",
+       "bio": "I am a professor of physics in the subdepartment of Particle Physics and the John Adams Institute for Acellerator Science. I am also a tutorial fellow of Balliol College where I teach undergraduate physics students in optics, thermodynamics, statistical mechanics, kinetic theory, nuclear physics and particle physics. Armin at Balliol",
+       "interests": [
+        "Optical Interferometry for metrology",
+        "Neutrino Physics (neutrinoless double beta decay)",
+        "Accelerator Physics (alignment and stabilisation)",
+        "Enterprise and Innovation in Physics"
+       ]
+      },
+      {
+       "id": "riede",
+       "name": "Moritz Riede",
+       "title": "Professor of Soft Functional Nanomaterials",
+       "rank": "professor",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Moritz.jpg?itok=LHDLR0GY",
+       "url": "https://www.physics.ox.ac.uk/our-people/riede",
+       "bio": "After six years working as PostDoc and leading a junior research group on organic photovoltaics at the Institut für Angewandte Photophysik (IAPP) of the Technical University of Dresden, Germany, I joined the Oxford's Department of Physics as University Lecturer in the Condensed Matter Physics Subdepartment and Wolfson College as governing body fellow in 2013.",
+       "interests": [
+        "Organic Solar Cells",
+        "Advanced Functional Materials for Energy"
+       ]
+      },
+      {
+       "id": "rigopoulou",
+       "name": "Dimitra Rigopoulou",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Brasenose-514-NEF%202.jpg?itok=0JMvAwJU",
+       "url": "https://www.physics.ox.ac.uk/our-people/rigopoulou",
+       "bio": "My research focuses on the evolution of galaxies and the growth of structure in the Universe. I use two approaches to address questions in these fields. Firstly, I work with multiwavelength datasets to gain new insights into galaxy formation and evolution by contrasting the views provided by radiation emitted in different wavelengths (in particular those in the mid/far-infrared, and submillimetre).",
+       "interests": [
+        "Galaxy Evolution, Ultraluminous Infrared Galaxies",
+        "Polycyclic Aromatic Hydrocarbons (PAH) Grids",
+        "Active Galactic Nuclei Feedback & Black Holes"
+       ]
+      },
+      {
+       "id": "rochep",
+       "name": "Patrick Roche",
+       "title": "Professor of Physics",
+       "rank": "emeritus",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Screenshot%202021-08-09%20at%2010.05.49.png?itok=P-xTfEMX",
+       "url": "https://www.physics.ox.ac.uk/our-people/rochep",
+       "bio": "I am an astronomer with particular interests in astronomical instrumentation, telescopes and new observational techniques, and with research programmes studying the nature and composition of cosmic dust, the interstellar medium and star formation processes.",
+       "interests": [
+        "Interstellar Matter, Cosmic Dust, Infrared"
+       ]
+      },
+      {
+       "id": "salam",
+       "name": "Gavin Salam",
+       "title": "Royal Society Research Professor, Professor of Theoretical Physics and Senior Research Fellow at All Souls College",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/76476.jpg?itok=wExTvLt_",
+       "url": "https://www.physics.ox.ac.uk/our-people/salam",
+       "bio": "I am a particle theorist working to understand how best to learn about fundamental particles and their interactions at particle colliders. I do so mostly through the study of Quantum Chromodynamics (QCD, the theory of quarks and gluons). I joined Oxford in 2018 as a Royal Society Research Professor and a Senior Research Fellow at All Souls College.",
+       "interests": [
+        "Particle Physics",
+        "Quantum Chromodynamics"
+       ]
+      },
+      {
+       "id": "sarkar",
+       "name": "Subir Sarkar",
+       "title": "Professor Emeritus",
+       "rank": "emeritus",
+       "themes": [
+        "Fundamental particles and interactions",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/ChristChurch.jpg?itok=3omCIvu9",
+       "url": "https://www.physics.ox.ac.uk/our-people/sarkar",
+       "bio": "I am an alumnus of the Indian Institute of Technology, Kharagpur (1969-74) and received my PhD (1982) at the Tata Institute of Fundamental Research, Bombay, where I was a staff member 1979-84. Subsequently I held visiting positions at CERN, Oxford Astrophysics, SISSA, Rutherford Appleton Laboratory, and worked in science education for the NGO Eklavya, Bhopal.",
+       "interests": [
+        "Astroparticle Physics, Cosmology, Early Universe"
+       ]
+      },
+      {
+       "id": "schekochihin",
+       "name": "Alexander Schekochihin",
+       "title": "Professor of Theoretical Physics, Head of Theoretical Astrophysics and Plasma Physics Group",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Lasers and high energy density science",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/physics_mugshot4_1.jpg?itok=i8QM3zxF",
+       "url": "https://www.physics.ox.ac.uk/our-people/schekochihin",
+       "bio": "For the list of my publications, click here or see my Google Scholar page. Teaching : ODEs (1st year), Statistical Physics (2nd year), Kinetic Theory of Plasmas and MHD (MMathPhys)",
+       "interests": [
+        "Plasma physics and astrophysics"
+       ]
+      },
+      {
+       "id": "simon",
+       "name": "Steve Simon",
+       "title": "Professorial Research Fellow and Professorial Fellow of Somerville College",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials",
+        "Quantum information and computation"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/simon",
+       "bio": "Here is my webpage http://www-thphys.physics.ox.ac.uk/people/SteveSimon/",
+       "interests": [
+        "Condensed Matter Theory"
+       ]
+      },
+      {
+       "id": "slyz",
+       "name": "Adrianne Slyz",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/slyz",
+       "bio": "",
+       "interests": []
+      },
+      {
+       "id": "smartt",
+       "name": "Stephen Smartt",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_0633.PNG?itok=5D3GuAd-",
+       "url": "https://www.physics.ox.ac.uk/our-people/smartt",
+       "bio": "I am the Wetton Professor of Astrophysics at Oxford and the Director of the Hintze Centre for Astrophysical Surveys. I work on processing data from several large sky survey projects. One of them, the ATLAS project is a network of 4 telescopes, funded by NASA which can scan the whole visible sky every 24hrs.",
+       "interests": [
+        "astrophysics, sky surveys, supernovae, transients"
+       ]
+      },
+      {
+       "id": "robertsmith",
+       "name": "Rob Smith",
+       "title": "Associate Professor",
+       "rank": "associate",
+       "themes": [
+        "Quantum optics & ultra-cold matter"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/RSmithLaser.jpg?itok=_IAIqpO6",
+       "url": "https://www.physics.ox.ac.uk/our-people/robertsmith",
+       "bio": "I am an experimental physicist focusing on using ultracold atomic gases to study many-body quantum phenomena. Brief Biography The first five years of my research career were spent investigating magnetism, superconductivity and quantum phase transitions in a conventional condensed matter setting of the Quantum Matter group at Cavendish Laboratory, University of Cambridge.",
+       "interests": [
+        "Ultracold atoms"
+       ]
+      },
+      {
+       "id": "snaith",
+       "name": "Henry Snaith",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/snaith",
+       "bio": "Henry Snaith is the Binks Professor of Renewable Energy. His research focuses on developing and understanding new materials and device concepts for photovoltaic solar energy conversion. His research group work with organic, metal oxide and metal halide perovskite semiconductors, processed via solution or vapour phase deposition methods.",
+       "interests": [
+        "Photovoltaics",
+        "Metal Halide Perovskites",
+        "LEDs",
+        "Organic Semiconductors"
+       ]
+      },
+      {
+       "id": "sondhi",
+       "name": "Shivaji Sondhi",
+       "title": "Wykeham Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum materials",
+        "Fields, strings, and quantum dynamics"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/sondhi",
+       "bio": "I am a theoretical condensed matter physicist. Born in India, I received my PhD from UCLA, spent a quarter century at Princeton and am now the Wykeham Professor of Physics at Oxford.",
+       "interests": []
+      },
+      {
+       "id": "srinivas",
+       "name": "Raghavendra Srinivas",
+       "title": "Associate Professor of Physics (Quantum Technology)",
+       "rank": "associate",
+       "themes": [
+        "Quantum information and computation"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/srinivas",
+       "bio": "I have worked with trapped ions for more than a decade and have come to appreciate them as a uniquely powerful platform for experimentally exploring quantum physics. While my PhD work initially focused on quantum computing, my research interests have since expanded significantly to include quantum-enhanced metrology and fundamental quantum optics.",
+       "interests": []
+      },
+      {
+       "id": "starinets",
+       "name": "Andrei Starinets",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/starinets-photo-2019-lvd.jpeg?itok=2lKZ5ja8",
+       "url": "https://www.physics.ox.ac.uk/our-people/starinets",
+       "bio": "I am Professor of Physics at the Rudolph Peierls Centre for Theoretical Physics and Fellow of St John's College at the University of Oxford. I work mostly on applications of string theory to strongly interacting quantum field theories at finite temperature and density. This set of applications is known as \"gauge-string duality\". My operational webpage is here.",
+       "interests": [
+        "Holography",
+        "QFT at finite temperature and density"
+       ]
+      },
+      {
+       "id": "steane",
+       "name": "Andrew Steane",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/ams_pic.jpg?itok=C-eyIi9g",
+       "url": "https://www.physics.ox.ac.uk/our-people/steane",
+       "bio": "I have been teaching and researching in physics since completing my D.Phil. in Oxford many years ago. My research interests spread over a range of areas, but the common theme is elucidating basic principles or ideas. My main work has been in the interface of quantum physics and information science, from both a theoretical and experimental point of view.",
+       "interests": [
+        "quantum information",
+        "ion trap quantum computer",
+        "electromagnetic self force (radiation reaction)",
+        "limits to quantum coherence; quantum measurement"
+       ]
+      },
+      {
+       "id": "stier",
+       "name": "Philip Stier",
+       "title": "Professor of Atmospheric Physics",
+       "rank": "professor",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Professor%20Philip%20Stier%2C%20Oxford%20University%2C%20Wytham_Woods%2020.7.21-24%20%281%29.jpeg?itok=TTS9Hp_c",
+       "url": "https://www.physics.ox.ac.uk/our-people/stier",
+       "bio": "I am a Professor of Atmospheric Physics in the Department of Physics, where I lead the lead the Climate Processes Group, and a Fellow of Reuben College. I also serve as Director of Intelligent Earth - Oxford's UKRI AI Centre for Doctoral Training in AI for the Environment and serve on the steering group of the Oxford Climate Research Network.",
+       "interests": []
+      },
+      {
+       "id": "taylora",
+       "name": "Angela Taylor",
+       "title": "Professor of Experimental Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Instrumentation",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Angela_BW_1.jpg?itok=mwMZq-K1",
+       "url": "https://www.physics.ox.ac.uk/our-people/taylora",
+       "bio": "I work in the area of experimental cosmology and radio astronomy, designing, building and using novel radio/mm telescopes to answer fundamental questions in cosmology and astrophysics, in particular focussing on the cosmic microwave background (CMB) and structure formation in the Universe.",
+       "interests": [
+        "\"Radio Astronomy\", \"Cosmology\", \"Instrumentation\""
+       ]
+      },
+      {
+       "id": "rtaylor",
+       "name": "Robert Taylor",
+       "title": "Emeritus Professor of Condensed Matter Physics",
+       "rank": "emeritus",
+       "themes": [
+        "Photovoltaics and nanoscience"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Robert_Taylor_Martin_2017_Smile_square_web.jpg?itok=N02sOVaf",
+       "url": "https://www.physics.ox.ac.uk/our-people/rtaylor",
+       "bio": "I am currently Emeritus Professor of Condensed Matter Physics here in Oxford. I work on quantum optoelectronics and the time-resolved properties of quantum matter. I was also a tutorial fellow at The Queen’s College, Oxford, where I was one of two tutors teaching approximately 22 physics students. I am now an Emeritus Fellow at Queen's.",
+       "interests": [
+        "Semiconductor Physics",
+        "Micro-photoluminescence",
+        "Quantum Dots",
+        "Nanowires",
+        "Photonic Crystals"
+       ]
+      },
+      {
+       "id": "teper",
+       "name": "Michael Teper",
+       "title": "Emeritus Senior Research Fellow",
+       "rank": "emeritus",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/mteper_april21%20-%201.jpg?itok=tuM6zzcb",
+       "url": "https://www.physics.ox.ac.uk/our-people/teper",
+       "bio": "My main interest is in calculating the non-perturbative physics of quantum field theories using lattice field theory techniques. Current work involves SU(N) gauge theories in 3+1 dimensions: the glueball spectrum, various string tensions, the topological charge of the fields, the spectrum of winding flux tubes and its implications for its effective string action.",
+       "interests": [
+        "Theoretical Physics; Elementary Particles.",
+        "Lattice Field Theory"
+       ]
+      },
+      {
+       "id": "terquem",
+       "name": "Caroline Terquem",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Planetary exploration",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/photo_CT_small.jpeg?itok=wRSw1XX8",
+       "url": "https://www.physics.ox.ac.uk/our-people/terquem",
+       "bio": "I am a Professor of Physics at the University of Oxford and a Tutorial Fellow of University College. I have been Head of Teaching in the Department of Physics since September 2026.",
+       "interests": [
+        "Astrophysical Fluids Dynamics, Planetary Dynamics"
+       ]
+      },
+      {
+       "id": "thatte",
+       "name": "Niranjan Thatte",
+       "title": "Professor of Astrophysics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Instrumentation",
+        "Planetary exploration"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Niranjan_Thatte_Portrait_0.jpeg?itok=P8hadJSJ",
+       "url": "https://www.physics.ox.ac.uk/our-people/thatte",
+       "bio": "",
+       "interests": []
+      },
+      {
+       "id": "tseng",
+       "name": "Jeff Tseng",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Jeff-Tseng-2.jpg?itok=4dSikVsR",
+       "url": "https://www.physics.ox.ac.uk/our-people/tseng",
+       "bio": "It's one of the best times to be an experimental particle physicist. We have a wildly successful Standard Model, but we are now exploring the areas where it doesn't quite work. One of the longest standing issues is the uneasy peace between the Standard Model and neutrinos which have a small albeit non-zero mass.",
+       "interests": [
+        "neutrinos",
+        "supernovae"
+       ]
+      },
+      {
+       "id": "tuckers",
+       "name": "Stephen Tucker",
+       "title": "Professor of Biophysics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/SJT-Beecroft_0.jpg?itok=Ncd5xxtA",
+       "url": "https://www.physics.ox.ac.uk/our-people/tuckers",
+       "bio": "Professor Tucker's lab is based at the Kavli Institute for Nanoscience Discovery.",
+       "interests": [
+        "Ion Channel Biophysics",
+        "Potassium Channels",
+        "Membrane Protein Structural Biology",
+        "Ion Channels & Disease"
+       ]
+      },
+      {
+       "id": "turberfield",
+       "name": "Andrew Turberfield",
+       "title": "Emeritus Professor of Biological Physics",
+       "rank": "emeritus",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/AJT%20picture%20RESIZED.jpg?itok=rCR0fuub",
+       "url": "https://www.physics.ox.ac.uk/our-people/turberfield",
+       "bio": "We work with synthetic biomolecular nanostructures built by self-assembly. Nucleic acid nanostructures are atomically precise and dynamically reconfigurable: by designing synthetic strands of DNA or RNA we can create autonomous molecular systems that sense, compute and actuate.",
+       "interests": [
+        "Biophysics",
+        "Self-assembly",
+        "Nanotechnology",
+        "Molecular Machinery"
+       ]
+      },
+      {
+       "id": "uzdensky",
+       "name": "Dmitri Uzdensky",
+       "title": "Professor of Theoretical Physics",
+       "rank": "professor",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Dmitri_Uzdensky-2020-closeup-sm.jpg?itok=Fp8pe_9R",
+       "url": "https://www.physics.ox.ac.uk/our-people/uzdensky",
+       "bio": "I am a theoretical plasma physicist and astrophysicist. My scientific interest range from complex collective processes like magnetic reconnection, turbulence, and various instabilities in extreme relativistic radiative plasma environments around black holes and neutron stars, to magnetic confinement fusion, to laser-plasma interactions.",
+       "interests": [
+        "Theoretical Plasma Astrophysics",
+        "Theoretical Plasma Physics",
+        "Magnetic Confinement Fusion"
+       ]
+      },
+      {
+       "id": "vedral",
+       "name": "Vlatko Vedral",
+       "title": "Professor of Quantum Information Science",
+       "rank": "professor",
+       "themes": [
+        "Quantum information and computation"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/vedral",
+       "bio": "I am a physicist and for more information please visit my website vlatkovedral.com",
+       "interests": [
+        "Quantum Physics"
+       ]
+      },
+      {
+       "id": "verma",
+       "name": "Aprajita Verma",
+       "title": "Asssociate Professor of Astrophysics",
+       "rank": "associate",
+       "themes": [
+        "Astronomy and astrophysics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Verma3.JPG?itok=Bs9s6SUs",
+       "url": "https://www.physics.ox.ac.uk/our-people/verma",
+       "bio": "I am Project Scientist for the Extremely Large Telescope (ELT) UK Programme and International Program Coordinator for the NSF DoE Vera C. Rubin Observatory. I conduct independent research on galaxies at all redshifts. Until recently, I was co-chair of Rubin's Strong Lensing Science Collaboration.",
+       "interests": [
+        "Galaxy Evolution and Observational Cosmology"
+       ]
+      },
+      {
+       "id": "vincenzi",
+       "name": "Maria Vincenzi",
+       "title": "Associate Professorship / Professorship in Astrophysics",
+       "rank": "associate",
+       "themes": [
+        "Astronomy and astrophysics",
+        "Particle astrophysics & cosmology"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Photo1.png?itok=uEXg7y6b",
+       "url": "https://www.physics.ox.ac.uk/our-people/vincenzi",
+       "bio": "Maria Vincenzi is an Associate Professor of Astrophysics at the University of Oxford and a Fellow of Hertford College. She completed her PhD between the Institute of Cosmology and Gravitation in Portsmouth and the Physics and Astronomy Department at the University of Southampton. Following her PhD, she held a postdoctoral position at Duke University and was later awarded a NASA Einstein Fellowship. Dr.",
+       "interests": [
+        "Cosmology",
+        "Transients",
+        "Supernovae Ia"
+       ]
+      },
+      {
+       "id": "vinko",
+       "name": "Sam Vinko",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Lasers and high energy density science",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/SamVinko-TC3cr.jpg?itok=E9nzXE2B",
+       "url": "https://www.physics.ox.ac.uk/our-people/vinko",
+       "bio": "I study matter at extreme temperatures and densities: the conditions inside planets and stars, and in inertial fusion. My group makes these states in the laboratory using x-ray free-electron lasers and high-power lasers, probes them with x-rays, and develops the theory and computational tools needed to understand them.",
+       "interests": [
+        "High Energy Density Physics",
+        "Warm Dense Matter",
+        "X-ray Free-Electron Lasers",
+        "X-ray Spectroscopy",
+        "Dense Plasma Theory",
+        "Machine Learning for Physics",
+        "Inertial Confinement Fusion"
+       ]
+      },
+      {
+       "id": "walczak",
+       "name": "Roman Walczak",
+       "title": "Emeritus Professor",
+       "rank": "emeritus",
+       "themes": [
+        "Accelerator physics",
+        "Lasers and high energy density science",
+        "Plasma physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/Roman1a.jpg?itok=jA-dB3Hb",
+       "url": "https://www.physics.ox.ac.uk/our-people/walczak",
+       "bio": "For about 30 years, I worked on experimental particle physics, developing and building particle detectors and working on experiments such as TASSO and ZEUS at DESY in Hamburg. Since 2010, my main area of research is laser-plasma accelerators and in particular, multiple-pulse laser wakefield accelerators.",
+       "interests": [
+        "Laser-plasma accelerators"
+       ]
+      },
+      {
+       "id": "warkd",
+       "name": "David Wark",
+       "title": "Professor of Particle Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/warkd",
+       "bio": "",
+       "interests": []
+      },
+      {
+       "id": "wark",
+       "name": "Justin Wark",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Lasers and high energy density science"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/wark",
+       "bio": "My research interests lie in the theory, creation, and diagnosis of matter under extremes of temperature, density and pressure – conditions that are far beyond those found on earth, and only exist at the centre of the giant planets within our own solar system and beyond, or towards the centre of stars.",
+       "interests": [
+        "High Energy Density Science",
+        "Femtosecond X-Ray Diffraction",
+        "Materials at ultra-high pressures",
+        "Laboratory Astrophysics",
+        "Inertial Confinement Fusion"
+       ]
+      },
+      {
+       "id": "wascko",
+       "name": "Morgan Wascko",
+       "title": "Rokos-Clarendon Professor of Neutrino Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions",
+        "Instrumentation"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/mow_caricature_square.png?itok=y8yU1n7X",
+       "url": "https://www.physics.ox.ac.uk/our-people/wascko",
+       "bio": "I work in the vibrant field of neutrino physics, which is one of the branches of high energy particle physics, and I study neutrino flavour oscillation: how and why do neutrinos change as they propagate through space? These days my research time is dedicated to the DUNE collaboration, which is being built in the USA at Fermilab and SURF; my group works on the data acquisition systems for the Phase 1 neutrino detecto…",
+       "interests": [
+        "Experimental neutrino physics",
+        "Neutrino oscillation"
+       ]
+      },
+      {
+       "id": "weidberg",
+       "name": "Tony Weidberg",
+       "title": "Emeritus Professor",
+       "rank": "emeritus",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/msu_photos/60118.jpg?itok=Vl_soZDD",
+       "url": "https://www.physics.ox.ac.uk/our-people/weidberg",
+       "bio": "I have worked on the design and construction of the ATLAS detector at the Large Hadron Collider(LHC) at CERN from the start of the project. I was part of the Oxford team that assembled the barrel section of the ATLAS SemiConductor Tracker (SCT). I was also responsible for the development and commissioning of the optical links for the read-out of the SCT.",
+       "interests": [
+        "LHC ATLAS"
+       ]
+      },
+      {
+       "id": "wellsa",
+       "name": "Andrew Wells",
+       "title": "Associate Professor of Physical Climate Science",
+       "rank": "associate",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/OxfordPhysicsWebSmall.png?itok=rhsJNFIi",
+       "url": "https://www.physics.ox.ac.uk/our-people/wellsa",
+       "bio": "I am interested in fluid mechanics and thermodynamics, motivated by geophysical processes. My work uses mathematical and numerical methods to develop theoretical models, informed by analogue laboratory experiments. Current research areas include the physics of sea ice, interaction of ice sheets and glaciers with the ocean, and turbulent buoyancy-driven fluid flow.",
+       "interests": []
+      },
+      {
+       "id": "wheater",
+       "name": "John Wheater",
+       "title": "Professor of Physics, Head of Particle Theory Group",
+       "rank": "professor",
+       "themes": [
+        "Fields, strings, and quantum dynamics",
+        "Fundamental particles and interactions"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/IMG_6859.jpg?itok=PUUiETsk",
+       "url": "https://www.physics.ox.ac.uk/our-people/wheater",
+       "bio": "I read Physics at Oxford graduating in 1979 and did my D.Phil on electroweak radiative corrections under the supervision of Chris Llewellyn Smith. I was a University Lecturer at Durham 1984-5, and then moved to a Lectureship at Oxford Physics where I am now Professor of Physics and a Fellow of University College. I received the 1993 Maxwell Medal and Prize of the Institute of Physics.",
+       "interests": [
+        "Quantum Gravity",
+        "Quantum Field Theory",
+        "Systems on large graphs",
+        "Random Matrix Models"
+       ]
+      },
+      {
+       "id": "wilkinsong",
+       "name": "Guy Wilkinson",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Fundamental particles and interactions"
+       ],
+       "assigned": true,
+       "photo": "",
+       "url": "https://www.physics.ox.ac.uk/our-people/wilkinsong",
+       "bio": "",
+       "interests": []
+      },
+      {
+       "id": "woollings",
+       "name": "Tim Woollings",
+       "title": "Professor of Physical Climate Science",
+       "rank": "professor",
+       "themes": [
+        "Climate physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/image003%20copy.jpg?itok=wIcWGMAL",
+       "url": "https://www.physics.ox.ac.uk/our-people/woollings",
+       "bio": "I am a Professor in Physical Climate Science in AOPP, with a focus on large scale atmospheric dynamics. My interests revolve around the weather and climate of the mid-latitudes, in particular the jets, storm tracks and the large scale regimes such as blocking. I work on basic understanding of these features, how they vary and also how they respond to forcing such as anthropogenic climate change.",
+       "interests": []
+      },
+      {
+       "id": "yeomans",
+       "name": "Julia Yeomans",
+       "title": "Professor of Physics",
+       "rank": "professor",
+       "themes": [
+        "Biological physics"
+       ],
+       "photo": "https://www.physics.ox.ac.uk/sites/default/files/styles/scale_crop_220x220/public/user_photos/JMY_3.JPG?itok=YpLh4cvc",
+       "url": "https://www.physics.ox.ac.uk/our-people/yeomans",
+       "bio": "Research in our group addresses a variety of problems in soft matter and biological physics using theoretical and computational tools from statistical mechanics and hydrodynamics. We are particularly interested in the dynamics of soft-matter and active systems, and applications in mechanobiology and developmental biology.",
+       "interests": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
