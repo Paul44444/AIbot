@@ -3659,6 +3659,8 @@ button.workDue:hover { background: rgba(255, 255, 255, 0.1); }
 .ytHistory li.isPrepared { border-color: rgba(63, 191, 111, 0.7); background: rgba(63, 191, 111, 0.08); }
 .ytHistory li.isNetflix { border-color: rgba(229, 9, 20, 0.45); }
 .ytNetflixThumb { display: grid; place-items: center; width: 100%; height: 100%; background: linear-gradient(135deg, #1a1a1a, #3a0a0d); color: #e50914; font: 800 44px/1 Georgia, serif; }
+.ytGameThumb { background: linear-gradient(135deg, #1a1a10, #3a3505); color: #fcee0a; font: 800 36px/1 "Arial Black", sans-serif; }
+.ytHistory li.isGame .ytHistoryOpen { cursor: default; }
 .ytNetflixHint { margin: 18px 2px 4px; font-size: 13px; color: #8a8f99; line-height: 1.5; }
 .ytNetflixHint a { color: #e50914; font-weight: 600; }
 .ytHistoryOpen {

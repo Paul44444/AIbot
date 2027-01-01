@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && tsc -p extension/tsconfig.json && vite build && node scripts/build-extension.mjs",
+    "build": "tsc -b && tsc -p extension/tsconfig.json && vite build && node scripts/build-extension.mjs && node scripts/build-cyberpunk.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

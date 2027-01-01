@@ -92,6 +92,8 @@ function VideoCard({ video, compact = false, onOpen }: { video: VideoSummary; co
 
 /** Episodes watched on Netflix with the AIbot extension (extension/): "nf-<Netflix id>". */
 const NETFLIX_PREFIX = "nf-";
+/** Words picked in Cyberpunk 2077 with the AIbot mod (cyberpunk/): "cp-cyberpunk2077". */
+const GAME_PREFIX = "cp-";
 
 /** Most of its subtitles ready: marked in the history (ready to practise without waiting). */
 const MOSTLY_PREPARED = 0.5;
@@ -104,17 +106,18 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
     return (
         <ol className="ytHistory">
             {entries.map((entry) => {
-                const netflix = entry.id.startsWith(NETFLIX_PREFIX);
+                const game = entry.id.startsWith(GAME_PREFIX);
+                const netflix = game || entry.id.startsWith(NETFLIX_PREFIX);
                 const share = netflix ? 0 : Math.max(preparedShare(entry.id), entry.prepared ?? 0);
                 const words = vocabulary(entry.id).length;
                 const percent = Math.round(share * 100);
                 return (
-                    <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : netflix ? "isNetflix" : undefined}>
+                    <li key={entry.id} className={share >= MOSTLY_PREPARED ? "isPrepared" : game ? "isGame" : netflix ? "isNetflix" : undefined}>
                         <button type="button" className="ytHistoryOpen"
-                            onClick={() => netflix ? window.open(`https://www.netflix.com/watch/${entry.id.slice(NETFLIX_PREFIX.length)}`, "_blank", "noopener") : onOpen(entry.id)}
-                            title={`${entry.title} · ${entry.channelTitle}\nLast watched ${new Date(entry.watchedAt).toLocaleString()}${netflix ? "\nOpens on Netflix (with the AIbot extension)" : ""}`}>
+                            onClick={() => game ? undefined : netflix ? window.open(`https://www.netflix.com/watch/${entry.id.slice(NETFLIX_PREFIX.length)}`, "_blank", "noopener") : onOpen(entry.id)}
+                            title={`${entry.title} · ${entry.channelTitle}\nLast watched ${new Date(entry.watchedAt).toLocaleString()}${game ? "\nIn the game (the AIbot mod for Cyberpunk 2077)" : netflix ? "\nOpens on Netflix (with the AIbot extension)" : ""}`}>
                             <span className="ytThumb">
-                                {netflix ? <span className="ytNetflixThumb" aria-hidden="true">N</span> : <img src={entry.thumbnail} alt="" loading="lazy" />}
+                                {game ? <span className="ytNetflixThumb ytGameThumb" aria-hidden="true">CP</span> : netflix ? <span className="ytNetflixThumb" aria-hidden="true">N</span> : <img src={entry.thumbnail} alt="" loading="lazy" />}
                                 {entry.duration > 0 && <span className="ytDuration">{formatTime(entry.duration)}</span>}
                                 {words > 0 && <span className="ytHistoryWords">{words} word{words > 1 ? "s" : ""}</span>}
                                 {!netflix && (
@@ -128,7 +131,7 @@ function VideoHistory({ onOpen }: { onOpen: (id: string) => void }) {
                                 <small className="ytHistoryWhen">
                                     First watched {new Date(entry.firstWatchedAt ?? entry.watchedAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}
                                 </small>
-                                <small>{netflix ? "Netflix" : percent > 0 ? `Subtitles ${percent}%` : "No subtitles yet"}</small>
+                                <small>{game ? "Game" : netflix ? "Netflix" : percent > 0 ? `Subtitles ${percent}%` : "No subtitles yet"}</small>
                             </span>
                         </button>
                         <button
@@ -523,6 +526,11 @@ export default function YouTubePanel({
                                     Netflix too: <a href="/aibot-netflix.zip" download>the AIbot extension for Chrome</a> shows Chinese subtitles
                                     with pinyin and hover translations on netflix.com; the words you pick there appear here.
                                     (Unzip, open chrome://extensions, turn on developer mode, “Load unpacked”, choose the folder.)
+                                </p>
+                                <p className="ytNetflixHint">
+                                    Cyberpunk 2077 too: <a href="/aibot-cyberpunk.zip" download>the AIbot mod</a> (for Cyber Engine Tweaks)
+                                    shows the game’s Chinese subtitles with pinyin and hover meanings; unzip it into the game’s folder and
+                                    start AIbot-Begleiter.cmd in its folder for the German line and these words (LIESMICH.txt).
                                 </p>
                             </>
                         ) : (
