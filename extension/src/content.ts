@@ -1,6 +1,6 @@
 /**
  * On a Netflix episode: its Chinese subtitles in our own line (simplified characters, pinyin above the words, each word
- * translated on hover, a click keeps it), the translation in a second line, ←/→ for the previous or next line, and the
+ * translated on hover, a click keeps it), the translation in a second line, ←/→ a short step back or on, shift+←/→ the previous or next line, and the
  * vocabulary of the episode at the side; a click on a word there goes back to where it was picked.
  */
 import * as OpenCC from "opencc-js/t2cn";
@@ -639,7 +639,9 @@ lineBox.addEventListener("mouseleave", () => {
     pausedByHover = false;
 });
 
-/* ---------- keys: ←/→ previous/next line, V the vocabulary list ---------- */
+/* ---------- keys: ←/→ a short step (as in AIbot's YouTube player), shift+←/→ previous/next line, V the list ---------- */
+
+const STEP = 5 / 3;
 
 window.addEventListener("keydown", (event) => {
     if (!location.pathname.startsWith("/watch") || !settings.enabled) return;
@@ -651,18 +653,24 @@ window.addEventListener("keydown", (event) => {
         setPanel(!panel.classList.contains("open"));
         return;
     }
-    if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") || !chinese.length) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     const video = currentVideo();
     if (!video) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    pausedAtLine = -1;
+    if (!event.shiftKey || !chinese.length) {
+        // Netflix's own 10 s are too far for listening again: a sixth of it.
+        const to = video.currentTime + (event.key === "ArrowLeft" ? -STEP : STEP);
+        seek(Math.max(0, Math.min(to, (video.duration || Infinity) - 0.5)));
+        return;
+    }
     const { index } = cueAt(chinese, video.currentTime);
     let to: number;
     if (event.key === "ArrowLeft") {
         // Within the first second of a line: the one before; else the start of this one.
         to = index >= 0 && video.currentTime - chinese[index].start > 1 ? index : Math.max(0, index - 1);
     } else to = Math.min(chinese.length - 1, index + 1);
-    pausedAtLine = -1;
     seek(chinese[to].start + 0.02);
 }, true);
 
